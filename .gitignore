@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+.venv/
+.env
+
+# Data and models (too large for git)
+data/
+datasets/
+runs/
+*.pt
+*.onnx
+
+.DS_Store
+.vscode/
+.idea/
