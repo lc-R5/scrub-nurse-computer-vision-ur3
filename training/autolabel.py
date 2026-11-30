@@ -1,0 +1,93 @@
+"""Automatic labelling: background subtraction finds the objects, the colour sticker names them.
+
+The phase 1 colour detector acts as a "teacher": it can name an instrument from its sticker,
+but not outline it. Background subtraction against a photo of the empty table outlines every
+object. Each object that contains a sticker gets that sticker's class; its bounding box is
+the YOLO label. Objects without a sticker (hands, other things) are ignored, or proposed as
+"unknown" boxes for sessions recorded without stickers (to be named in review.py).
+
+Annotations are stored as JSON next to each image: {"boxes": [[cls, x, y, w, h], ...],
+"flags": [...], "reviewed": bool}. cls = -1 means unknown.
+"""
+import json
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+from perception.color_markers import INSTRUMENTS, detect
+
+CLASSES = ["pliers", "scissors", "forceps"]
+CLASS_BGR = [(255, 80, 0), (0, 200, 0), (0, 0, 255)]  # pliers=blue, scissors=green, forceps=red
+UNKNOWN = -1
+DIFF_THRESHOLD = 28  # colour difference that counts as "something on the table"
+MIN_OBJECT_AREA = 800  # pixels; smaller foreground blobs are noise
+PAD = 4  # pixels added around each box
+
+
+def foreground_mask(frame: np.ndarray, background: np.ndarray, threshold: int = DIFF_THRESHOLD):
+    f = cv2.GaussianBlur(frame, (5, 5), 0).astype(np.float32)
+    b = cv2.GaussianBlur(background, (5, 5), 0).astype(np.float32)
+    f *= b.mean() / max(f.mean(), 1.0)  # compensate the camera's automatic exposure
+    diff = np.abs(f - b).max(axis=2)
+    mask = (diff > threshold).astype(np.uint8) * 255
+    mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    return cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((11, 11), np.uint8))
+
+
+def propose(frame, background, ranges, stickers: bool = True, threshold: int = DIFF_THRESHOLD):
+    """Return (boxes, flags, mask). boxes: [[cls, x, y, w, h], ...] in pixels."""
+    mask = foreground_mask(frame, background, threshold)
+    n, labels, stats, _ = cv2.connectedComponentsWithStats(mask)
+    h_img, w_img = mask.shape
+    flags, owners = [], {}
+
+    if stickers:
+        markers, _ = detect(frame, ranges)
+        for color, mk in markers.items():
+            name = INSTRUMENTS[color]
+            if mk is None:
+                continue
+            comp = labels[mk.center[1], mk.center[0]]
+            if comp == 0 or stats[comp, cv2.CC_STAT_AREA] < MIN_OBJECT_AREA:
+                flags.append(f"{name}: sticker not inside an object")
+                continue
+            owners.setdefault(comp, []).append(CLASSES.index(name))
+
+    boxes = []
+    for comp in range(1, n):
+        x, y, w, h, area = stats[comp]
+        if area < MIN_OBJECT_AREA:
+            continue
+        classes = owners.get(comp, [])
+        if stickers and not classes:
+            continue  # hand or other object: not labelled
+        if len(classes) > 1:
+            flags.append("objects touching: " + "+".join(CLASSES[c] for c in classes))
+            cls = UNKNOWN
+        else:
+            cls = classes[0] if classes else UNKNOWN
+        x0, y0 = max(x - PAD, 0), max(y - PAD, 0)
+        x1, y1 = min(x + w + PAD, w_img), min(y + h + PAD, h_img)
+        boxes.append([int(cls), int(x0), int(y0), int(x1 - x0), int(y1 - y0)])
+    return boxes, flags, mask
+
+
+def draw_boxes(img, boxes, flags=(), thickness=2):
+    out = img.copy()
+    for cls, x, y, w, h in boxes:
+        bgr = CLASS_BGR[cls] if cls >= 0 else (255, 255, 255)
+        name = CLASSES[cls] if cls >= 0 else "unknown"
+        cv2.rectangle(out, (x, y), (x + w, y + h), bgr, thickness)
+        cv2.putText(out, name, (x, max(y - 6, 14)), cv2.FONT_HERSHEY_SIMPLEX, 0.55, bgr, 2)
+    for i, f in enumerate(flags):
+        cv2.putText(out, f"! {f}", (8, 48 + 20 * i), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 0, 255), 2)
+    return out
+
+
+def write_annotation(path: Path, boxes, flags, reviewed=False):
+    path.write_text(json.dumps({"boxes": boxes, "flags": flags, "reviewed": reviewed}))
+
+
+def read_annotation(path: Path) -> dict:
+    return json.loads(path.read_text())
