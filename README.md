@@ -117,6 +117,8 @@ python -m training.evaluate                                   # metrics + figure
 python -m training.train_classic                              # classical ML baseline
 python -m training.eval_rule_based                            # rule-based baseline
 python -m training.compare_all                                # one table + figure
+python -m training.select_threshold                           # safety threshold, chosen on validation
+python -m training.learning_curve                             # does more data help?
 ```
 
 | Step | What it does | Key decision |
@@ -125,9 +127,11 @@ python -m training.compare_all                                # one table + figu
 | auto-labelling | Background subtraction outlines objects; a sticker-sized blob inside names them | No manual box drawing; hands are ignored (no sticker) |
 | `review` | Fix or name boxes (no-sticker session has unknown boxes) | Human check of the teacher's labels |
 | `make_dataset` | YOLO format, split **by session**: last → test, previous → val, no-sticker → extra test | Avoids near-duplicate frames in train and test (with < 3 sessions: 70/15/15 blocks of consecutive frames) |
-| `train_yolo` | YOLO11n, COCO-pretrained, 416 px, early stopping. **E1** default augmentation vs **E2** task augmentation (any rotation, flips, lighting, random colour) | Transfer learning for a small dataset; E2 stops the model "cheating" with sticker colour |
-| `evaluate` | Precision, recall, mAP on test and on the no-sticker set; CPU speed; figures | The no-sticker set tests whether the shape was learned |
+| `train_yolo` | YOLO11n, COCO-pretrained, 416 px, early stopping. **E1** default augmentation vs **E2** task augmentation (any rotation, flips, lighting, random colour) vs **E3** = E2 without arbitrary rotation (ablation) | Transfer learning for a small dataset; E2 stops the model "cheating" with sticker colour |
+| `evaluate` | Precision, recall, mAP on validation, test and the no-sticker set; **selects the model on validation**; CPU speed; figures | The no-sticker set tests whether the shape was learned |
 | `eval_rule_based` | The colour detector scored as a detector on the same splits (precision/recall/F1 at IoU 0.5) | Non-learned baseline; also measures auto-label quality |
+| `select_threshold` | Confidence threshold of the selected model: lowest with validation precision ≥ 0.95, then checked on test | A wrong instrument is worse than an ERROR |
+| `learning_curve` | HOG + k-NN trained on 10–100 % of the training images (contiguous blocks) | Decide whether more data is the next step |
 | `compare_all` | One table and chart: rules vs classical ML vs YOLO | Same test data for every method |
 | `train_classic` | HOG (shape) and HOG+colour features with LogReg / k-NN / SVM / Random Forest, grid search with session-grouped CV | Classical ML vs deep learning on the same data |
 

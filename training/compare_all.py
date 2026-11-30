@@ -34,6 +34,8 @@ def main() -> None:
                      r.get("test", {}).get("macro_f1"), r.get("nosticker", {}).get("macro_f1"),
                      r.get("test", {}).get("ms_per_crop")))
     for exp, r in load("yolo_summary.json").items():
+        if exp.startswith("_"):
+            continue
         rows.append((f"YOLO11n {exp}", "detection, mAP@0.5",
                      r.get("test", {}).get("mAP50"), r.get("nosticker", {}).get("mAP50"),
                      r.get("test", {}).get("inference_ms")))

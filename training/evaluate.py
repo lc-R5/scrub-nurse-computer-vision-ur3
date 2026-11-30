@@ -21,7 +21,9 @@ from ultralytics import YOLO
 RUNS = Path("runs/yolo")
 DATA = Path("data/yolo")
 OUT = Path("results/training")
-SETS = {"test": DATA / "instruments.yaml", "nosticker": DATA / "instruments_nosticker.yaml"}
+# set name -> (dataset yaml, split inside it). "val" is used to CHOOSE; test sets only confirm.
+SETS = {"val": (DATA / "instruments.yaml", "val"), "test": (DATA / "instruments.yaml", "test"),
+        "nosticker": (DATA / "instruments_nosticker.yaml", "test")}
 IMGSZ = 416
 
 
@@ -51,10 +53,10 @@ def main() -> None:
         exp = run_dir.name
         model = YOLO(run_dir / "weights" / "best.pt")
         summary[exp] = {}
-        for split, yaml in SETS.items():
+        for split, (yaml, part) in SETS.items():
             if not yaml.exists():
                 continue
-            m = model.val(data=str(yaml), split="test", imgsz=IMGSZ, device="cpu",
+            m = model.val(data=str(yaml), split=part, imgsz=IMGSZ, device="cpu",
                           project=str((RUNS / "eval").resolve()), name=f"{exp}_{split}",
                           exist_ok=True, plots=True, verbose=False)
             summary[exp][split] = {
@@ -64,7 +66,8 @@ def main() -> None:
                                    for c, a in zip(m.box.ap_class_index, m.box.ap50)},
                 "inference_ms": round(float(m.speed["inference"]), 1),
             }
-            prediction_grid(model, split, OUT / f"predictions_{exp}_{split}.png")
+            if split != "val":
+                prediction_grid(model, split, OUT / f"predictions_{exp}_{split}.png")
             cm = Path(m.save_dir) / "confusion_matrix_normalized.png"
             if cm.exists():
                 shutil.copy(cm, OUT / f"confusion_{exp}_{split}.png")
@@ -75,10 +78,19 @@ def main() -> None:
         if args.exists():
             shutil.copy(args, OUT / f"{exp}_args.yaml")
 
+    # Model selection on VALIDATION only (fitness = 0.1 mAP50 + 0.9 mAP50-95, as Ultralytics)
+    fitness = {e: 0.1 * v["val"]["mAP50"] + 0.9 * v["val"]["mAP50-95"] for e, v in summary.items() if "val" in v}
+    if fitness:
+        best = max(fitness, key=fitness.get)
+        summary["_selection"] = {"criterion": "validation fitness = 0.1*mAP50 + 0.9*mAP50-95",
+                                 "fitness": {e: round(f, 3) for e, f in fitness.items()}, "selected": best}
+        print(f"Selected on validation: {best}  {summary['_selection']['fitness']}")
     (OUT / "yolo_summary.json").write_text(json.dumps(summary, indent=2))
 
     lines = ["| Experiment | Set | Precision | Recall | mAP50 | mAP50-95 | ms/image |", "|---|---|---|---|---|---|---|"]
     for exp, sets in summary.items():
+        if exp.startswith("_"):
+            continue
         for split, r in sets.items():
             lines.append(f"| {exp} | {split} | {r['precision']} | {r['recall']} | {r['mAP50']} | "
                          f"{r['mAP50-95']} | {r['inference_ms']} |")
@@ -86,17 +98,18 @@ def main() -> None:
     print("\n".join(lines))
 
     fig, ax = plt.subplots(figsize=(7, 4), dpi=150)
-    splits = [s for s in SETS if any(s in v for v in summary.values())]
-    width = 0.8 / len(summary)
-    for i, (exp, sets) in enumerate(summary.items()):
+    exps = {k: v for k, v in summary.items() if not k.startswith("_")}
+    splits = [s for s in SETS if any(s in v for v in exps.values())]
+    width = 0.8 / len(exps)
+    for i, (exp, sets) in enumerate(exps.items()):
         vals = [sets.get(s, {}).get("mAP50", 0) for s in splits]
         bars = ax.bar(np.arange(len(splits)) + i * width, vals, width, label=exp)
         ax.bar_label(bars, fmt="%.2f", fontsize=8)
-    ax.set_xticks(np.arange(len(splits)) + width * (len(summary) - 1) / 2,
-                  ["test (stickers)" if s == "test" else "test (no stickers)" for s in splits])
+    labels = {"val": "validation", "test": "test (stickers)", "nosticker": "test (no stickers)"}
+    ax.set_xticks(np.arange(len(splits)) + width * (len(exps) - 1) / 2, [labels[s] for s in splits])
     ax.set_ylabel("mAP@0.5")
     ax.set_ylim(0, 1.1)
-    ax.set_title("YOLO11n: default vs task-specific augmentation")
+    ax.set_title("YOLO11n experiments (selection on validation, confirmation on test)")
     ax.legend()
     ax.spines[["top", "right"]].set_visible(False)
     fig.tight_layout()
