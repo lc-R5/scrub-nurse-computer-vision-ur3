@@ -42,7 +42,30 @@ from training.autolabel import CLASSES
 DATA = Path("data/yolo")
 OUT = Path("results/training")
 SIZE = 64
-HOG = cv2.HOGDescriptor((SIZE, SIZE), (16, 16), (8, 8), (8, 8), 9)
+CELL, BINS = 8, 9  # HOG: 8x8-pixel cells, 9 unsigned orientation bins, 2x2-cell blocks
+
+
+def hog(gray: np.ndarray) -> np.ndarray:
+    """Histogram of Oriented Gradients (Dalal & Triggs), implemented with numpy so it does
+    not depend on the OpenCV version (OpenCV 5.1 dropped cv2.HOGDescriptor)."""
+    g = gray.astype(np.float32)
+    gx = cv2.Sobel(g, cv2.CV_32F, 1, 0, ksize=1)
+    gy = cv2.Sobel(g, cv2.CV_32F, 0, 1, ksize=1)
+    mag = np.hypot(gx, gy)
+    ang = np.rad2deg(np.arctan2(gy, gx)) % 180  # unsigned orientation
+    b = np.minimum((ang / (180 / BINS)).astype(int), BINS - 1)
+    n = gray.shape[0] // CELL
+    cells = np.zeros((n, n, BINS), np.float32)
+    for i in range(n):
+        for j in range(n):
+            sl = (slice(i * CELL, (i + 1) * CELL), slice(j * CELL, (j + 1) * CELL))
+            cells[i, j] = np.bincount(b[sl].ravel(), weights=mag[sl].ravel(), minlength=BINS)
+    blocks = []
+    for i in range(n - 1):
+        for j in range(n - 1):
+            v = cells[i:i + 2, j:j + 2].ravel()
+            blocks.append(v / np.sqrt((v ** 2).sum() + 1e-6))  # L2 block normalisation
+    return np.concatenate(blocks)
 
 MODELS = {
     "LogisticRegression": (LogisticRegression(max_iter=3000), {"logisticregression__C": [0.01, 0.1, 1]}),
@@ -92,7 +115,7 @@ def augment(crops, labels, groups):
 def features(crops, kind: str) -> np.ndarray:
     rows = []
     for c in crops:
-        f = HOG.compute(cv2.cvtColor(c, cv2.COLOR_BGR2GRAY)).ravel()
+        f = hog(cv2.cvtColor(c, cv2.COLOR_BGR2GRAY))
         if kind == "HOG+colour":
             hsv = cv2.cvtColor(c, cv2.COLOR_BGR2HSV)
             hist = cv2.calcHist([hsv], [0, 1], None, [18, 4], [0, 180, 0, 256]).ravel()
