@@ -10,6 +10,7 @@ Usage (from the repository root):
     python -m perception.color_markers --image a.jpg   # a single image
 
 Keys in live mode:
+    1/2/3  request pliers / scissors / forceps (shows FOUND or MISSING, auto-saves)
     s  save a snapshot (raw, annotated, masks, JSON) to results/phase1/
     t  show/hide the colour tuning panel (open by default)
     w  save the tuned values to config/hsv_ranges.json (loaded on next start)
@@ -25,6 +26,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from perception.detector import Detection
+
 CONFIG_PATH = Path("config/hsv_ranges.json")
 RESULTS_DIR = Path("results/phase1")
 
@@ -39,6 +42,10 @@ DEFAULT_RANGES = {
 HOLD_FRAMES = 15  # keep a marker this many frames after it disappears (~0.5 s at 30 fps)
 CONFIRM_FRAMES = 3  # frames a new marker must be seen before it is shown
 SMOOTHING = 0.4  # weight of the newest centre in the moving average (1 = no smoothing)
+# Which instrument carries each sticker, and the key that requests it.
+INSTRUMENTS = {"blue": "pliers", "green": "scissors", "red": "forceps"}
+REQUEST_KEYS = {ord("1"): "pliers", ord("2"): "scissors", ord("3"): "forceps"}
+BANNER_SECONDS = 3.0
 DRAW_BGR = {"red": (0, 0, 255), "green": (0, 200, 0), "blue": (255, 80, 0)}
 MIN_AREA = 150  # pixels; smaller blobs are treated as noise
 KERNEL = np.ones((5, 5), np.uint8)
@@ -88,6 +95,27 @@ def detect(frame: np.ndarray, ranges: dict[str, list[int]], min_area: float = MI
     return markers, masks
 
 
+def to_detections(markers: dict) -> list[Detection]:
+    """Convert colour markers to the Detection objects the state machine uses.
+
+    A sticker is either found or not, so confidence is 1.0.
+    """
+    return [Detection(INSTRUMENTS.get(c, c), 1.0, mk.center)
+            for c, mk in markers.items() if mk is not None]
+
+
+def locate(markers: dict, instrument: str) -> Detection | None:
+    """Same rule as the LOCATE state: best detection with the requested name."""
+    matches = [d for d in to_detections(markers) if d.name == instrument]
+    return max(matches, key=lambda d: d.conf, default=None)
+
+
+def request_banner(instrument: str, found: Detection | None) -> tuple[str, tuple]:
+    if found is None:
+        return f"REQUEST {instrument}: MISSING -> ERROR", (0, 0, 220)
+    return f"REQUEST {instrument}: FOUND at {found.center} -> PICK", (0, 160, 0)
+
+
 class Stabilizer:
     """Temporal filter so markers don't flicker when the light changes.
 
@@ -125,20 +153,34 @@ class Stabilizer:
         return out
 
 
-def annotate(frame: np.ndarray, markers: dict, latency_ms: float) -> np.ndarray:
+def annotate(frame: np.ndarray, markers: dict, latency_ms: float,
+             highlight: str | None = None, banner: tuple[str, tuple] | None = None) -> np.ndarray:
     out = frame.copy()
     for color, mk in markers.items():
         if mk is None:
             continue
+        name = INSTRUMENTS.get(color, color)
         x, y, w, h = mk.bbox
-        cv2.rectangle(out, (x, y), (x + w, y + h), DRAW_BGR[color], 2)
+        thick = 4 if name == highlight else 2
+        if name == highlight:
+            cv2.circle(out, mk.center, max(w, h), (0, 255, 255), 2)
+        cv2.rectangle(out, (x, y), (x + w, y + h), DRAW_BGR[color], thick)
         cv2.drawMarker(out, mk.center, (255, 255, 255), cv2.MARKER_CROSS, 16, 2)
-        cv2.putText(out, f"{color} {mk.center}", (x, max(y - 8, 15)),
+        cv2.putText(out, f"{name} {mk.center}", (x, max(y - 8, 15)),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.55, DRAW_BGR[color], 2)
-    status = "  ".join(f"{c}:{'OK' if m else 'MISSING'}" for c, m in markers.items())
+    status = "  ".join(f"{INSTRUMENTS.get(c, c)}:{'OK' if m else 'MISSING'}"
+                       for c, m in markers.items())
     cv2.rectangle(out, (0, 0), (out.shape[1], 26), (0, 0, 0), -1)
     cv2.putText(out, f"{status}   {latency_ms:.1f} ms", (8, 18),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.55, (255, 255, 255), 1)
+    if banner:
+        text, bgr = banner
+        h = out.shape[0]
+        cv2.rectangle(out, (0, h - 34), (out.shape[1], h), bgr, -1)
+        cv2.putText(out, text, (8, h - 11), cv2.FONT_HERSHEY_SIMPLEX, 0.65, (255, 255, 255), 2)
+    else:
+        cv2.putText(out, "1=pliers 2=scissors 3=forceps  s=save  q=quit", (8, out.shape[0] - 10),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.45, (255, 255, 255), 1)
     return out
 
 
@@ -150,14 +192,15 @@ def masks_view(frame: np.ndarray, masks: dict) -> np.ndarray:
     return view
 
 
-def save_snapshot(frame, annotated, masks, markers, latency_ms) -> Path:
+def save_snapshot(frame, annotated, masks, markers, latency_ms, extra=None) -> Path:
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-    stem = RESULTS_DIR / time.strftime("%Y%m%d_%H%M%S")
+    stem = RESULTS_DIR / (time.strftime("%Y%m%d_%H%M%S") + f"_{int(time.time() * 1000) % 1000:03d}")
     cv2.imwrite(f"{stem}_raw.png", frame)
     cv2.imwrite(f"{stem}_annotated.png", annotated)
     cv2.imwrite(f"{stem}_masks.png", masks_view(frame, masks))
-    data = {c: (asdict(m) if m else None) for c, m in markers.items()}
-    Path(f"{stem}.json").write_text(json.dumps({"latency_ms": latency_ms, "markers": data}, indent=2))
+    data = {INSTRUMENTS.get(c, c): (asdict(m) if m else None) for c, m in markers.items()}
+    record = {"latency_ms": latency_ms, "markers": data, **(extra or {})}
+    Path(f"{stem}.json").write_text(json.dumps(record, indent=2))
     return stem
 
 
@@ -220,7 +263,7 @@ def run_image(path: str, ranges) -> None:
     annotated = annotate(frame, markers, latency)
     print(f"Saved {save_snapshot(frame, annotated, masks, markers, latency)}_*")
     for c, m in markers.items():
-        print(f"  {c:5s} {m.center if m else 'MISSING'}")
+        print(f"  {INSTRUMENTS.get(c, c):9s} {m.center if m else 'MISSING'}")
 
 
 def run_camera(index: int, ranges) -> None:
@@ -229,6 +272,7 @@ def run_camera(index: int, ranges) -> None:
         raise SystemExit(f"Cannot open camera {index}. Try --camera 1")
     tuner = Tuner(ranges)  # tuning panel open by default
     stabilizer = Stabilizer()
+    request, banner, banner_until = None, None, 0.0
     try:
         while True:
             ok, frame = cap.read()
@@ -240,14 +284,26 @@ def run_camera(index: int, ranges) -> None:
             raw, masks = detect(frame, ranges)
             markers = stabilizer.update(raw)
             latency = (time.perf_counter() - t0) * 1000
-            annotated = annotate(frame, markers, latency)
+            if time.time() > banner_until:
+                request, banner = None, None
+            annotated = annotate(frame, markers, latency, request, banner)
             cv2.imshow("Phase 1 - colour markers", annotated)
             cv2.imshow("Masks", masks_view(frame, masks))
 
             key = cv2.waitKey(1) & 0xFF
             if key == ord("q"):
                 break
-            if key == ord("s"):
+            if key in REQUEST_KEYS:  # simulate the surgeon requesting an instrument
+                request = REQUEST_KEYS[key]
+                found = locate(markers, request)
+                banner, banner_until = request_banner(request, found), time.time() + BANNER_SECONDS
+                print(banner[0])
+                annotated = annotate(frame, markers, latency, request, banner)
+                result = {"request": request, "found": found is not None,
+                          "position_px": found.center if found else None,
+                          "next_state": "PICK" if found else "ERROR"}
+                print(f"Saved {save_snapshot(frame, annotated, masks, markers, latency, result)}_*")
+            elif key == ord("s"):
                 print(f"Saved {save_snapshot(frame, annotated, masks, markers, latency)}_*")
             elif key == ord("t"):
                 if tuner:

@@ -59,11 +59,19 @@ python -m perception.color_markers --image a.jpg # single image
 
 | Key | Action |
 |---|---|
+| `1` / `2` / `3` | Request pliers / scissors / forceps (FOUND → PICK or MISSING → ERROR; auto-saves) |
 | `s` | Save snapshot to `results/phase1/` (raw, annotated, masks, JSON) |
 | `t` | Show/hide the colour tuning panel (open by default) |
 | `w` | Save tuned values to `config/hsv_ranges.json` (loaded on next start) |
 | `r` | Reset values to the built-in defaults |
 | `q` | Quit |
+
+**Instruments.** Each sticker identifies one instrument: blue = pliers, green = scissors,
+red = forceps (`INSTRUMENTS` in `perception/color_markers.py`). Pressing `1`/`2`/`3`
+simulates the surgeon's request: the markers are converted to the same `Detection` objects
+the state machine uses, and the `LOCATE` rule decides between `PICK` (instrument found,
+with its pixel position) and `ERROR` (instrument missing). Each request saves a snapshot
+whose JSON records the request, the result and the next state.
 
 **Stability.** A temporal filter (`Stabilizer`) stops markers flickering when the light
 changes: a marker appears only after 3 detections, stays for 15 frames (~0.5 s) after it is
