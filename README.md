@@ -128,3 +128,7 @@ python -m training.train_classic                              # classical ML bas
 | `train_classic` | HOG (shape) and HOG+colour features with LogReg / k-NN / SVM / Random Forest, grid search with session-grouped CV | Classical ML vs deep learning on the same data |
 
 Results and figures are written to `results/training/`.
+
+Live demo with the trained model (also without stickers):
+`python -m perception.detector --camera 2` (E2 weights by default; `1`/`2`/`3` request an
+instrument: FOUND → PICK, MISSING or UNCERTAIN (confidence < 0.5) → ERROR).
