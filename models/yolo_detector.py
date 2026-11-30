@@ -1,8 +1,8 @@
 """Model 1: instrument detector (YOLO).
 
 Live demo (from the repository root):
-    python -m perception.detector --camera 2                      # uses runs/yolo/E2
-    python -m perception.detector --camera 2 --weights runs/yolo/E1/weights/best.pt
+    python -m models.yolo_detector --camera 2                      # uses runs/yolo/E2
+    python -m models.yolo_detector --camera 2 --weights runs/yolo/E1/weights/best.pt
 Keys: 1/2/3 request pliers/scissors/forceps, s save snapshot, q quit.
 """
 import argparse
@@ -41,7 +41,7 @@ class InstrumentDetector:
 def main() -> None:
     import cv2
 
-    from perception.color_markers import REQUEST_KEYS, open_camera
+    from colour_detector.color_markers import REQUEST_KEYS, open_camera
 
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--camera", default="0")

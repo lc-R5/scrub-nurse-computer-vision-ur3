@@ -1,9 +1,9 @@
 """Train Model 1 (YOLO instrument detector): two experiments, evaluated on held-out sessions.
 
 Usage:
-    python -m training.train_yolo                     # E1 then E2
-    python -m training.train_yolo --exp E2            # one experiment
-    python -m training.train_yolo --epochs 20         # shorter, if the CPU is slow
+    python -m models.train_yolo                     # E1 then E2
+    python -m models.train_yolo --exp E2            # one experiment
+    python -m models.train_yolo --epochs 20         # shorter, if the CPU is slow
 
 Design decisions
 ----------------
@@ -23,7 +23,7 @@ Design decisions
                    must learn the instrument's shape.
     E3 "ablation" E2 without the arbitrary rotation (added after E2 produced looser boxes).
   Hypothesis: E1 scores well while the stickers are present but drops without them; E2
-  is more robust. Tested with the "nosticker" set in training.evaluate.
+  is more robust. Tested with the "nosticker" set in evaluation.evaluate.
 """
 import argparse
 import json
@@ -76,7 +76,7 @@ def main() -> None:
     parser.add_argument("--model", default="yolo11n.pt")
     args = parser.parse_args()
     if not DATA.exists():
-        raise SystemExit("Run python -m training.make_dataset first")
+        raise SystemExit("Run python -m dataset.make_dataset first")
     for exp in (EXPERIMENTS if args.exp == "all" else [args.exp]):
         run(exp, args.model, args.epochs)
 

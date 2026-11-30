@@ -13,15 +13,19 @@ header-includes:
   - \floatplacement{figure}{H}
 ---
 
-**Abstract.** A UR3 robot must recognise and locate three surgical instruments (pliers, scissors, forceps) from a camera image. We compare three approaches on the same real data: (1) colour rules that detect a sticker on each instrument, (2) classical machine learning (HOG features + k-NN, SVM, random forest, logistic regression) and (3) deep learning (YOLO11n). The colour rules are also used to label the training data automatically. All choices are made on a validation set; the test sets are used only to confirm them. With stickers, the three approaches perform similarly (≈ 0.8). Without stickers, the colour rules fail (F1 0.45) while YOLO (mAP@0.5 0.99) and HOG + k-NN (0.98) still recognise the instruments by their shape.
+**Abstract.** The vision system of a robotic scrub nurse must recognise and locate three surgical instruments (pliers, scissors, forceps) from a camera image. We compare three approaches on the same real data: (1) colour rules that detect a sticker on each instrument, (2) classical machine learning (HOG features + k-NN, SVM, random forest, logistic regression) and (3) deep learning (YOLO11n). The colour rules are also used to label the training data automatically. All choices are made on a validation set; the test sets are used only to confirm them. With stickers, the three approaches perform similarly (≈ 0.8). Without stickers, the colour rules fail (F1 0.45) while YOLO (mAP@0.5 0.99) and HOG + k-NN (0.98) still recognise the instruments by their shape.
 
 Code: <https://github.com/lc-R5/scrub-nurse-computer-vision-ur3> (also attached as a zip).
 
 # Problem and setup
 
-Input: one image from a USB camera above the table. Output: which instruments are present and where (pixel position), so the robot can pick the one requested, or report `ERROR` if it is missing or uncertain. Hardware: a laptop **without GPU**, so every model must run in real time on a CPU.
+**Scope: this report covers only the AI / computer-vision part of the project.** Robot control and calibration are not included.
 
-All detectors return the same object, `Detection(name, confidence, centre)`, and the requested instrument is chosen with the same rule as the robot's state machine: the best detection with that name, or `ERROR` if there is none or its confidence is too low. So the detector can be replaced without changing the rest of the code.
+Input: one image from a USB camera above the table. Output: which instruments are present and where (pixel position), or `ERROR` if the requested one is missing or uncertain. Hardware: a laptop **without GPU**, so every model must run in real time on a CPU.
+
+All detectors return the same object, `Detection(name, confidence, centre)`, and the requested instrument is chosen with one rule: the best detection with that name, or `ERROR` if there is none or its confidence is too low. So the three approaches are interchangeable.
+
+The code follows the report: `colour_detector/` (approach 1), `dataset/` (capture, automatic labelling, review, split), `models/` (approaches 2 and 3) and `evaluation/` (metrics and comparisons).
 
 # Approach 1: colour rules (no learning)
 
@@ -122,7 +126,7 @@ Three experiments differ **only in data augmentation**:
 
 With stickers, all methods are similar. **Without stickers, only the learned models work**: the colour rules only find the pliers (their handles are blue). HOG + k-NN is fast but needs the box from somewhere else; YOLO finds and classifies in one step, so **YOLO E3 is the chosen detector**.
 
-**Confidence threshold.** For the robot, giving the wrong instrument is worse than an `ERROR`. We searched on validation for the lowest threshold with precision ≥ 0.95. It only happens at 0.9, where recall falls to ~0.1, which is not usable. The best F1 is at 0.5–0.6, so the robot uses 0.5 and keeps a verification step after each delivery.
+**Confidence threshold.** For the robot, giving the wrong instrument is worse than an `ERROR`. We searched on validation for the lowest threshold with precision ≥ 0.95. It only happens at 0.9, where recall falls to ~0.1, which is not usable. The best F1 is at 0.5–0.6, so we use 0.5 and treat lower-confidence detections as `ERROR`.
 
 ![Precision, recall and F1 of E3 versus confidence threshold (chosen on validation, checked on test).](figures/threshold_curve.png){width=95%}
 
@@ -136,7 +140,7 @@ With stickers, all methods are similar. **Without stickers, only the learned mod
 - Learned models recognise the instruments by shape; without stickers YOLO reaches mAP50 0.99 against 0.45 for the rules.
 - Decisions were made with a protocol: block split against leakage, grouped cross-validation, model selection on validation, an ablation to test a hypothesis, and a learning curve to decide the next step.
 - **Limitations:** small dataset (one camera, one afternoon), labels partly automatic, boxes without orientation.
-- **Next steps:** more sessions and consistent scissors labels, oriented boxes (YOLO-OBB) for the grasp angle, camera-to-robot calibration, and the hand-detection model.
+- **Next steps:** more sessions and consistent scissors labels, and oriented boxes (YOLO-OBB) to also obtain the instrument's orientation.
 
 # References
 

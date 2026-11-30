@@ -1,9 +1,9 @@
 """Capture a labelled dataset session with the camera.
 
 Usage (from the repository root):
-    python -m training.capture --camera 2                  # new session, stickers on
-    python -m training.capture --camera 2 --no-stickers    # test session without stickers
-    python -m training.capture --camera 2 --note "dim light, pieces close together"
+    python -m dataset.capture --camera 2                  # new session, stickers on
+    python -m dataset.capture --camera 2 --no-stickers    # test session without stickers
+    python -m dataset.capture --camera 2 --note "dim light, pieces close together"
 
 Each session is saved to data/raw/<session>/: background.png, NNNN.png + NNNN.json.
 One session = one set of conditions (lighting, layout...). Sessions are later used to
@@ -28,8 +28,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from perception.color_markers import CONFIG_PATH, Tuner, load_ranges, open_camera
-from training.autolabel import DIFF_THRESHOLD, draw_boxes, propose, write_annotation
+from colour_detector.color_markers import CONFIG_PATH, Tuner, load_ranges, open_camera
+from dataset.autolabel import DIFF_THRESHOLD, draw_boxes, propose, write_annotation
 
 RAW_DIR = Path("data/raw")
 STILL_FRAMES = 15  # frames without motion before auto-save

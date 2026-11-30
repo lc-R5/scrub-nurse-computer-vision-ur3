@@ -1,6 +1,6 @@
 """Classical machine-learning baseline: classify instrument crops with hand-crafted features.
 
-Usage:  python -m training.train_classic
+Usage:  python -m models.train_classic
 
 Same data and same session split as YOLO (crops cut from the YOLO labels), so the two
 approaches are compared fairly. Unlike YOLO, this model only CLASSIFIES a crop: it needs the
@@ -37,7 +37,7 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.svm import SVC
 
-from training.autolabel import CLASSES
+from dataset.autolabel import CLASSES
 
 DATA = Path("data/yolo")
 OUT = Path("results/training")

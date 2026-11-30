@@ -1,6 +1,6 @@
 """Choose the YOLO confidence threshold on VALIDATION with a safety criterion, then check it on test.
 
-Usage:  python -m training.select_threshold [--exp E1]   (default: the model selected by evaluate)
+Usage:  python -m evaluation.select_threshold [--exp E1]   (default: the model selected by evaluate)
 
 For the robot, handing over the WRONG instrument (false positive) is worse than an ERROR that
 a human resolves (false negative). So the threshold is the lowest confidence whose validation
@@ -17,7 +17,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from ultralytics import YOLO
 
-from training.eval_rule_based import match, read_labels
+from evaluation.eval_rule_based import match, read_labels
 
 DATA = Path("data/yolo")
 OUT = Path("results/training")

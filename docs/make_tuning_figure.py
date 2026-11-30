@@ -9,7 +9,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.patches import Rectangle
 
-from perception.color_markers import DEFAULT_RANGES, color_mask
+from colour_detector.color_markers import DEFAULT_RANGES, color_mask
 
 OUT = Path("docs/images/hsv_tuning_guide.png")
 COLORS = {"red": "#e0302a", "green": "#22a332", "blue": "#2a62e0"}

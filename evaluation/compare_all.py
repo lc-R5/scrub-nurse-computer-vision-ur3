@@ -1,6 +1,6 @@
 """Combine all results into one comparison table and figure for the report.
 
-Usage:  python -m training.compare_all   (after evaluate, train_classic and eval_rule_based)
+Usage:  python -m evaluation.compare_all   (after evaluate, train_classic and eval_rule_based)
 
 Rows: rule-based (colour stickers), classical ML (best HOG and HOG+colour models) and YOLO
 (E1, E2). Each method is scored with its natural metric, stated in the table:

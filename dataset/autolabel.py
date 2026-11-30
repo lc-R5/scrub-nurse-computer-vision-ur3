@@ -15,7 +15,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from perception.color_markers import INSTRUMENTS, detect
+from colour_detector.color_markers import INSTRUMENTS, detect
 
 CLASSES = ["pliers", "scissors", "forceps"]
 CLASS_BGR = [(255, 80, 0), (0, 200, 0), (0, 0, 255)]  # pliers=blue, scissors=green, forceps=red

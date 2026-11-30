@@ -1,6 +1,6 @@
 """Learning curve: does more training data help? (classical HOG + k-NN, fast to retrain)
 
-Usage:  python -m training.learning_curve
+Usage:  python -m evaluation.learning_curve
 
 Trains on growing fractions of the training images (consecutive blocks, never random frames,
 repeated with 3 different block offsets) and measures macro-F1 on the test set. If the curve is
@@ -17,7 +17,7 @@ from sklearn.neighbors import KNeighborsClassifier
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
-from training.train_classic import augment, features, load_crops
+from models.train_classic import augment, features, load_crops
 
 OUT = Path("results/training")
 FRACTIONS = [0.1, 0.2, 0.35, 0.5, 0.75, 1.0]

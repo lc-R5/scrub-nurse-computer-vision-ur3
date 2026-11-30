@@ -1,10 +1,10 @@
 """Review and correct the automatic labels.
 
 Usage:
-    python -m training.review                 # all sessions, images not yet reviewed
-    python -m training.review --session s06   # one session
-    python -m training.review --all           # include already reviewed images
-    python -m training.review --relabel       # first re-run auto-labelling on images not yet
+    python -m dataset.review                 # all sessions, images not yet reviewed
+    python -m dataset.review --session s06   # one session
+    python -m dataset.review --all           # include already reviewed images
+    python -m dataset.review --relabel       # first re-run auto-labelling on images not yet
                                               # reviewed (e.g. after fixing the colour values)
 
 Mouse:
@@ -26,9 +26,9 @@ import cv2
 
 import json
 
-from perception.color_markers import load_ranges
-from training.autolabel import CLASS_BGR, CLASSES, draw_boxes, propose, read_annotation, write_annotation
-from training.capture import RAW_DIR
+from colour_detector.color_markers import load_ranges
+from dataset.autolabel import CLASS_BGR, CLASSES, draw_boxes, propose, read_annotation, write_annotation
+from dataset.capture import RAW_DIR
 
 WIN = "Review"
 

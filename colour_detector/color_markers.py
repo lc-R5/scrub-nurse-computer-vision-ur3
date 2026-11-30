@@ -5,10 +5,10 @@ Pipeline per frame:
     -> keep the largest blob per colour -> centroid (image moments)
 
 Usage (from the repository root):
-    python -m perception.color_markers                 # live camera 0
-    python -m perception.color_markers --camera 1      # another camera
-    python -m perception.color_markers --camera /dev/v4l/by-id/usb-...-video-index0  # stable name (Linux)
-    python -m perception.color_markers --image a.jpg   # a single image
+    python -m colour_detector.color_markers                 # live camera 0
+    python -m colour_detector.color_markers --camera 1      # another camera
+    python -m colour_detector.color_markers --camera /dev/v4l/by-id/usb-...-video-index0  # stable name (Linux)
+    python -m colour_detector.color_markers --image a.jpg   # a single image
 
 Keys in live mode:
     1/2/3  request pliers / scissors / forceps (shows FOUND or MISSING, auto-saves)
@@ -27,7 +27,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from perception.detector import Detection
+from models.yolo_detector import Detection
 
 CONFIG_PATH = Path("config/hsv_ranges.json")
 RESULTS_DIR = Path("results/phase1")

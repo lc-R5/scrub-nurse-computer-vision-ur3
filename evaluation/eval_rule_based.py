@@ -1,7 +1,7 @@
 """Evaluate the rule-based detector (colour stickers + background subtraction) on the same
 splits as YOLO, against the human-reviewed labels.
 
-Usage:  python -m training.eval_rule_based
+Usage:  python -m evaluation.eval_rule_based
 
 Two uses:
 - Baseline: the non-learned method in the comparison rules vs classical ML vs deep learning.
@@ -17,9 +17,9 @@ from pathlib import Path
 
 import cv2
 
-from perception.color_markers import load_ranges
-from training.autolabel import CLASSES, propose
-from training.capture import RAW_DIR
+from colour_detector.color_markers import load_ranges
+from dataset.autolabel import CLASSES, propose
+from dataset.capture import RAW_DIR
 
 DATA = Path("data/yolo")
 OUT = Path("results/training")

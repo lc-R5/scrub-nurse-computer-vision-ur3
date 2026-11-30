@@ -1,6 +1,6 @@
 """Compare the trained YOLO experiments and produce the report figures.
 
-Usage:  python -m training.evaluate
+Usage:  python -m evaluation.evaluate
 
 For each experiment in runs/yolo/E*/weights/best.pt:
   - metrics on the test session (stickers on) and on the no-sticker session
@@ -46,7 +46,7 @@ def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     experiments = sorted(p.parent.parent for p in RUNS.glob("E*/weights/best.pt"))
     if not experiments:
-        raise SystemExit("No trained models in runs/yolo. Run python -m training.train_yolo first")
+        raise SystemExit("No trained models in runs/yolo. Run python -m models.train_yolo first")
 
     summary = {}
     for run_dir in experiments:

@@ -1,8 +1,8 @@
 """Build the YOLO dataset from the captured sessions, split BY SESSION.
 
 Usage:
-    python -m training.make_dataset                       # default split (see below)
-    python -m training.make_dataset --val s04 --test s05  # choose sessions explicitly
+    python -m dataset.make_dataset                       # default split (see below)
+    python -m dataset.make_dataset --val s04 --test s05  # choose sessions explicitly
 
 Default split: sessions recorded without stickers -> "nosticker" test set; of the rest,
 the last session -> test, the one before -> val, all others -> train.
@@ -15,7 +15,7 @@ data/yolo/instruments_nosticker.yaml and data/yolo/stats.json.
 With fewer than 3 sticker sessions it falls back to a BLOCK split inside each session: the
 first 70% of frames (in capture order) -> train, next 15% -> val, last 15% -> test. Blocks
 of consecutive frames leak less than a random split, but less independent than sessions.
-Images that still have unknown boxes are skipped (name them in training.review first).
+Images that still have unknown boxes are skipped (name them in dataset.review first).
 """
 import argparse
 import json
@@ -25,8 +25,8 @@ from pathlib import Path
 
 import cv2
 
-from training.autolabel import CLASSES, read_annotation
-from training.capture import RAW_DIR
+from dataset.autolabel import CLASSES, read_annotation
+from dataset.capture import RAW_DIR
 
 OUT = Path("data/yolo")
 
