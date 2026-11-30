@@ -266,10 +266,23 @@ def run_image(path: str, ranges) -> None:
         print(f"  {INSTRUMENTS.get(c, c):9s} {m.center if m else 'MISSING'}")
 
 
+def available_cameras(max_index: int = 10) -> list[int]:
+    """Indices of cameras that open and return a frame."""
+    found = []
+    for i in range(max_index):
+        cap = cv2.VideoCapture(i)
+        if cap.isOpened() and cap.read()[0]:
+            found.append(i)
+        cap.release()
+    return found
+
+
 def run_camera(index: int, ranges) -> None:
     cap = cv2.VideoCapture(index)
     if not cap.isOpened():
-        raise SystemExit(f"Cannot open camera {index}. Try --camera 1")
+        working = available_cameras()
+        raise SystemExit(f"Cannot open camera {index} (wrong number, or another program is using it).\n"
+                         f"Cameras that give an image now: {working or 'none'}")
     tuner = Tuner(ranges)  # tuning panel open by default
     stabilizer = Stabilizer()
     request, banner, banner_until = None, None, 0.0
