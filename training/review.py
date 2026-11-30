@@ -4,6 +4,8 @@ Usage:
     python -m training.review                 # all sessions, images not yet reviewed
     python -m training.review --session s06   # one session
     python -m training.review --all           # include already reviewed images
+    python -m training.review --relabel       # first re-run auto-labelling on images not yet
+                                              # reviewed (e.g. after fixing the colour values)
 
 Mouse:
     left drag      draw a new box with the current class
@@ -22,7 +24,10 @@ from pathlib import Path
 
 import cv2
 
-from training.autolabel import CLASS_BGR, CLASSES, draw_boxes, read_annotation, write_annotation
+import json
+
+from perception.color_markers import load_ranges
+from training.autolabel import CLASS_BGR, CLASSES, draw_boxes, propose, read_annotation, write_annotation
 from training.capture import RAW_DIR
 
 WIN = "Review"
@@ -62,10 +67,26 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--session")
     parser.add_argument("--all", action="store_true")
+    parser.add_argument("--relabel", action="store_true")
+    parser.add_argument("--threshold", type=int, default=None, help="diff threshold for --relabel")
     args = parser.parse_args()
 
     sessions = [RAW_DIR / args.session] if args.session else sorted(p for p in RAW_DIR.iterdir() if p.is_dir())
     items = [p for s in sessions for p in sorted(s.glob("[0-9]*.png"))]
+    if args.relabel:
+        ranges, changed = load_ranges(), 0
+        for p in items:
+            ann = read_annotation(p.with_suffix(".json"))
+            bg = cv2.imread(str(p.parent / "background.png"))
+            if ann.get("reviewed") or bg is None:
+                continue
+            meta = p.parent / "session.json"
+            stickers = json.loads(meta.read_text()).get("stickers", True) if meta.exists() else True
+            kwargs = {"threshold": args.threshold} if args.threshold else {}
+            boxes, flags, _ = propose(cv2.imread(str(p)), bg, ranges, stickers, **kwargs)
+            changed += boxes != ann["boxes"]
+            write_annotation(p.with_suffix(".json"), boxes, flags)
+        print(f"Re-labelled; {changed} images got different boxes")
     if not args.all:
         items = [p for p in items if not read_annotation(p.with_suffix(".json")).get("reviewed")]
     if not items:
