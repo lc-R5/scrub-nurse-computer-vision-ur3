@@ -115,6 +115,8 @@ python -m training.make_dataset                               # split by session
 python -m training.train_yolo                                 # experiments E1, E2
 python -m training.evaluate                                   # metrics + figures
 python -m training.train_classic                              # classical ML baseline
+python -m training.eval_rule_based                            # rule-based baseline
+python -m training.compare_all                                # one table + figure
 ```
 
 | Step | What it does | Key decision |
@@ -125,6 +127,8 @@ python -m training.train_classic                              # classical ML bas
 | `make_dataset` | YOLO format, split **by session**: last → test, previous → val, no-sticker → extra test | Avoids near-duplicate frames in train and test (with < 3 sessions: 70/15/15 blocks of consecutive frames) |
 | `train_yolo` | YOLO11n, COCO-pretrained, 416 px, early stopping. **E1** default augmentation vs **E2** task augmentation (any rotation, flips, lighting, random colour) | Transfer learning for a small dataset; E2 stops the model "cheating" with sticker colour |
 | `evaluate` | Precision, recall, mAP on test and on the no-sticker set; CPU speed; figures | The no-sticker set tests whether the shape was learned |
+| `eval_rule_based` | The colour detector scored as a detector on the same splits (precision/recall/F1 at IoU 0.5) | Non-learned baseline; also measures auto-label quality |
+| `compare_all` | One table and chart: rules vs classical ML vs YOLO | Same test data for every method |
 | `train_classic` | HOG (shape) and HOG+colour features with LogReg / k-NN / SVM / Random Forest, grid search with session-grouped CV | Classical ML vs deep learning on the same data |
 
 Results and figures are written to `results/training/`.
