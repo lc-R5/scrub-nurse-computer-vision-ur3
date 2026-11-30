@@ -267,13 +267,20 @@ def run_image(path: str, ranges) -> None:
 
 
 def available_cameras(max_index: int = 10) -> list[int]:
-    """Indices of cameras that open and return a frame."""
+    """Indices of cameras that open and return a frame (OpenCV warnings silenced)."""
+    devices = sorted(int(d.name[5:]) for d in Path("/dev").glob("video*") if d.name[5:].isdigit())
+    candidates = devices or range(max_index)  # on Linux, only probe devices that exist
+    previous = cv2.utils.logging.getLogLevel()
+    cv2.utils.logging.setLogLevel(cv2.utils.logging.LOG_LEVEL_SILENT)
     found = []
-    for i in range(max_index):
-        cap = cv2.VideoCapture(i)
-        if cap.isOpened() and cap.read()[0]:
-            found.append(i)
-        cap.release()
+    try:
+        for i in candidates:
+            cap = cv2.VideoCapture(i)
+            if cap.isOpened() and cap.read()[0]:
+                found.append(i)
+            cap.release()
+    finally:
+        cv2.utils.logging.setLogLevel(previous)
     return found
 
 
