@@ -5,7 +5,9 @@ surgical instrument, pick it up and hand it to the surgeon, adapting the deliver
 position of the surgeon's hand.
 
 > Academic project in progress (BSc in Biomedical Engineering, University of Girona).
-> **Status:** Phase 1 (colour marker detection) implemented. Other modules are still skeletons.
+> **Status:** Phase 1 (colour markers) implemented and tested on the real setup. Phase 2
+> (YOLO training pipeline + classical ML baseline) implemented. Robot, calibration and hand
+> modules are still skeletons.
 
 ## Structure
 
@@ -19,7 +21,9 @@ position of the surgeon's hand.
 | `calibration/` | Homography: pixels to robot coordinates |
 | `decision/` | State machine |
 | `robot/` | UR3 and gripper control |
-| `training/` | Training of both models |
+| `training/` | Dataset capture, auto-labelling, review, YOLO and classical ML training, evaluation |
+| `data/` | Captured sessions and the built YOLO dataset (not tracked by git) |
+| `runs/` | Training runs and weights (not tracked by git) |
 | `main.py` | Assembles all modules in one loop |
 
 ## Workflow
@@ -97,3 +101,30 @@ delete that file to go back to them.
 
 HSV is used instead of RGB because hue separates colour from brightness, so detection is
 more robust to lighting changes. Red needs two hue ranges because it wraps around 0.
+
+## Phase 2: training the instrument detector
+
+The colour detector is used as a **teacher** to label data automatically, and a YOLO
+model is trained as the **student** to recognise the instruments by their shape.
+
+```bash
+pip install ultralytics scikit-learn matplotlib
+python -m training.capture --camera 2 --note "normal light"   # one run per session
+python -m training.review                                     # check / fix labels
+python -m training.make_dataset                               # split by session
+python -m training.train_yolo                                 # experiments E1, E2
+python -m training.evaluate                                   # metrics + figures
+python -m training.train_classic                              # classical ML baseline
+```
+
+| Step | What it does | Key decision |
+|---|---|---|
+| `capture` | Saves frames per *session* (one set of conditions); auto-saves when the scene is still | Each session = new lighting/layout, for honest testing |
+| auto-labelling | Background subtraction outlines objects; a sticker-sized blob inside names them | No manual box drawing; hands are ignored (no sticker) |
+| `review` | Fix or name boxes (no-sticker session has unknown boxes) | Human check of the teacher's labels |
+| `make_dataset` | YOLO format, split **by session**: last → test, previous → val, no-sticker → extra test | Avoids near-duplicate frames in train and test |
+| `train_yolo` | YOLO11n, COCO-pretrained, 416 px, early stopping. **E1** default augmentation vs **E2** task augmentation (any rotation, flips, lighting, random colour) | Transfer learning for a small dataset; E2 stops the model "cheating" with sticker colour |
+| `evaluate` | Precision, recall, mAP on test and on the no-sticker set; CPU speed; figures | The no-sticker set tests whether the shape was learned |
+| `train_classic` | HOG (shape) and HOG+colour features with LogReg / k-NN / SVM / Random Forest, grid search with session-grouped CV | Classical ML vs deep learning on the same data |
+
+Results and figures are written to `results/training/`.
