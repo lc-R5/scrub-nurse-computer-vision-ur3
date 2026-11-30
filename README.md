@@ -5,14 +5,16 @@ surgical instrument, pick it up and hand it to the surgeon, adapting the deliver
 position of the surgeon's hand.
 
 > Academic project in progress (BSc in Biomedical Engineering, University of Girona).
-> The perception, calibration and robot modules are still unimplemented skeletons.
+> **Status:** Phase 1 (colour marker detection) implemented. Other modules are still skeletons.
 
 ## Structure
 
 | Folder / file | Role |
 |---|---|
 | `command/` | Instrument request input (UR3 IO) |
-| `perception/` | YOLO detector and hand state (MediaPipe + MLP) |
+| `perception/` | Colour marker detector (phase 1), YOLO detector and hand state (MediaPipe + MLP) |
+| `config/` | Tuned HSV ranges (`hsv_ranges.json`, created from the tuning window) |
+| `results/` | Snapshots from tests (not tracked by git) |
 | `calibration/` | Homography: pixels to robot coordinates |
 | `decision/` | State machine |
 | `robot/` | UR3 and gripper control |
@@ -27,7 +29,7 @@ A missing instrument, an uncertain detection or a failed delivery leads to `ERRO
 
 ## Roadmap
 
-1. Colour marker detection with OpenCV
+1. Colour marker detection with OpenCV ✅
 2. Instrument identification with computer vision
 3. UR3 communication and motion control
 4. Camera-robot calibration and spatial localisation
@@ -41,3 +43,25 @@ python -m venv .venv
 source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 ```
+
+## Phase 1: colour marker detection
+
+Three pieces, each with a red, green or blue sticker. Each frame is blurred, converted to
+HSV, thresholded per colour, cleaned with morphological opening/closing, and the largest
+contour per colour gives the piece's centroid. A colour with no blob above `MIN_AREA`
+pixels is reported as `MISSING`.
+
+```bash
+python -m perception.color_markers               # live camera (use --camera 1 if needed)
+python -m perception.color_markers --image a.jpg # single image
+```
+
+| Key | Action |
+|---|---|
+| `s` | Save snapshot to `results/phase1/` (raw, annotated, masks, JSON) |
+| `t` | Show/hide HSV tuning sliders |
+| `w` | Write tuned HSV ranges to `config/hsv_ranges.json` |
+| `q` | Quit |
+
+HSV is used instead of RGB because hue separates colour from brightness, so detection is
+more robust to lighting changes. Red needs two hue ranges because it wraps around 0.
