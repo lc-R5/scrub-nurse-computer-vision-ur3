@@ -12,6 +12,9 @@ would put near-copies in train and test, and the test score would be inflated.
 
 Output: data/yolo/images|labels/<split>/<session>_<NNNN>.*, data/yolo/instruments.yaml,
 data/yolo/instruments_nosticker.yaml and data/yolo/stats.json.
+With fewer than 3 sticker sessions it falls back to a BLOCK split inside each session: the
+first 70% of frames (in capture order) -> train, next 15% -> val, last 15% -> test. Blocks
+of consecutive frames leak less than a random split, but less independent than sessions.
 Images that still have unknown boxes are skipped (name them in training.review first).
 """
 import argparse
@@ -37,7 +40,9 @@ def default_split(sessions: list[Path], val: str | None, test: str | None) -> di
     with_st = [s.name for s in sessions if session_has_stickers(s)]
     split = {s.name: "nosticker" for s in sessions if not session_has_stickers(s)}
     if len(with_st) < 3 and not (val and test):
-        raise SystemExit(f"Need at least 3 sessions with stickers for train/val/test, found {with_st}")
+        print(f"Only {len(with_st)} sticker session(s): using a 70/15/15 block split in each one")
+        split.update({s: "blocks" for s in with_st})
+        return split
     test = test or with_st[-1]
     val = val or [s for s in with_st if s != test][-1]
     for s in with_st:
@@ -56,13 +61,19 @@ def main() -> None:
     if OUT.exists():
         shutil.rmtree(OUT)
 
-    stats = {k: {"images": 0, "boxes": Counter(), "skipped": 0, "sessions": []} for k in set(split.values())}
+    stats = {k: {"images": 0, "boxes": Counter(), "skipped": 0, "sessions": []}
+             for k in ("train", "val", "test", "nosticker")}
     for session in sessions:
-        part = split[session.name]
-        stats[part]["sessions"].append(session.name)
-        (OUT / "images" / part).mkdir(parents=True, exist_ok=True)
-        (OUT / "labels" / part).mkdir(parents=True, exist_ok=True)
-        for img_path in sorted(session.glob("[0-9]*.png")):
+        images = sorted(session.glob("[0-9]*.png"))
+        for idx, img_path in enumerate(images):
+            part = split[session.name]
+            if part == "blocks":
+                frac = idx / max(len(images), 1)
+                part = "train" if frac < 0.70 else "val" if frac < 0.85 else "test"
+            if session.name not in stats[part]["sessions"]:
+                stats[part]["sessions"].append(session.name)
+            (OUT / "images" / part).mkdir(parents=True, exist_ok=True)
+            (OUT / "labels" / part).mkdir(parents=True, exist_ok=True)
             ann = read_annotation(img_path.with_suffix(".json"))
             if any(b[0] < 0 for b in ann["boxes"]):
                 stats[part]["skipped"] += 1
@@ -80,6 +91,7 @@ def main() -> None:
     names = "\n".join(f"  {i}: {n}" for i, n in enumerate(CLASSES))
     (OUT / "instruments.yaml").write_text(
         f"path: {root}\ntrain: images/train\nval: images/val\ntest: images/test\nnames:\n{names}\n")
+    stats = {k: v for k, v in stats.items() if v["sessions"]}
     if "nosticker" in stats:
         (OUT / "instruments_nosticker.yaml").write_text(
             f"path: {root}\ntrain: images/train\nval: images/nosticker\ntest: images/nosticker\nnames:\n{names}\n")

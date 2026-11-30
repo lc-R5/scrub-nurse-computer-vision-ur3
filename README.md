@@ -122,7 +122,7 @@ python -m training.train_classic                              # classical ML bas
 | `capture` | Saves frames per *session* (one set of conditions); auto-saves when the scene is still | Each session = new lighting/layout, for honest testing |
 | auto-labelling | Background subtraction outlines objects; a sticker-sized blob inside names them | No manual box drawing; hands are ignored (no sticker) |
 | `review` | Fix or name boxes (no-sticker session has unknown boxes) | Human check of the teacher's labels |
-| `make_dataset` | YOLO format, split **by session**: last → test, previous → val, no-sticker → extra test | Avoids near-duplicate frames in train and test |
+| `make_dataset` | YOLO format, split **by session**: last → test, previous → val, no-sticker → extra test | Avoids near-duplicate frames in train and test (with < 3 sessions: 70/15/15 blocks of consecutive frames) |
 | `train_yolo` | YOLO11n, COCO-pretrained, 416 px, early stopping. **E1** default augmentation vs **E2** task augmentation (any rotation, flips, lighting, random colour) | Transfer learning for a small dataset; E2 stops the model "cheating" with sticker colour |
 | `evaluate` | Precision, recall, mAP on test and on the no-sticker set; CPU speed; figures | The no-sticker set tests whether the shape was learned |
 | `train_classic` | HOG (shape) and HOG+colour features with LogReg / k-NN / SVM / Random Forest, grid search with session-grouped CV | Classical ML vs deep learning on the same data |

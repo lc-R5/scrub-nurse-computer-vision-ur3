@@ -17,7 +17,8 @@ Design decisions
   angle, so each training crop is augmented with 90/180/270 rotations and flips (x8).
 - Classifiers compared: logistic regression, k-NN, SVM (RBF) and random forest.
 - Model selection: grid search with cross-validation GROUPED BY SESSION (GroupKFold) on the
-  training sessions, scored by macro-F1. The test sessions are used once, at the end.
+  training sessions (or by blocks of 10 consecutive frames if there is only one session),
+  scored by macro-F1. The test sessions are used once, at the end.
 Writes results/training/classic_summary.json and classic_confusion_<features>.png.
 """
 import json
@@ -72,7 +73,7 @@ def load_crops(split: str):
             if sq.size:
                 crops.append(cv2.resize(sq, (SIZE, SIZE)))
                 labels.append(int(c))
-                groups.append(img_path.stem.split("_")[0])
+                groups.append(img_path.stem)
     return crops, np.array(labels), np.array(groups)
 
 
@@ -103,13 +104,19 @@ def features(crops, kind: str) -> np.ndarray:
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     tr_c, tr_y, tr_g = augment(*load_crops("train"))
+    # CV groups: by session; with a single training session, by blocks of 10 consecutive frames
+    sessions = np.array([g.split("_")[0] for g in tr_g])
+    if len(set(sessions)) >= 2:
+        tr_g = sessions
+    else:
+        tr_g = np.array([f"{g.split('_')[0]}_{int(g.split('_')[1]) // 10}" for g in tr_g])
     eval_sets = {s: load_crops(s) for s in ("test", "nosticker") if (DATA / "images" / s).exists()}
     eval_sets = {s: v for s, v in eval_sets.items() if len(v[1])}  # skip empty sets
     n_groups = len(set(tr_g))
     if n_groups < 2:
         raise SystemExit("Need at least 2 training sessions for grouped cross-validation")
     cv = GroupKFold(n_splits=min(3, n_groups))
-    print(f"Training crops (after x8 augmentation): {len(tr_y)} from {n_groups} sessions")
+    print(f"Training crops (after x8 augmentation): {len(tr_y)} from {n_groups} CV groups")
 
     summary = {}
     for kind in ("HOG", "HOG+colour"):
