@@ -15,6 +15,7 @@ position of the surgeon's hand.
 | `perception/` | Colour marker detector (phase 1), YOLO detector and hand state (MediaPipe + MLP) |
 | `config/` | Tuned HSV ranges (`hsv_ranges.json`, created from the tuning window) |
 | `results/` | Snapshots from tests (not tracked by git) |
+| `docs/` | Documentation figures and the scripts that generate them |
 | `calibration/` | Homography: pixels to robot coordinates |
 | `decision/` | State machine |
 | `robot/` | UR3 and gripper control |
@@ -73,6 +74,10 @@ reported as `MISSING` after ~0.5 s.
 colour, all visible at once: `H min`/`H max` (hue band), `S min` (raise to reject grey,
 white or washed-out areas) and `V min` (lower to accept pieces in shadow). Changes apply
 immediately; the panel shows each colour's hue band and current values.
+
+![How the colour tuning sliders work](docs/images/hsv_tuning_guide.png)
+
+*Regenerate with `python docs/make_tuning_figure.py`. Panel D uses a synthetic scene.*
 
 **Lighting.** The default ranges accept low brightness (shadow) and low saturation
 (strong light). Values saved with `w` in `config/hsv_ranges.json` override the defaults;
