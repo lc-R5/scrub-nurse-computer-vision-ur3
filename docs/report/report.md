@@ -1,6 +1,6 @@
 ---
-title: "Surgical Instrument Detection for a UR3 Robotic Scrub Nurse"
-subtitle: "TAIA project report: from colour rules to machine learning and deep learning"
+title: "Recognising and locating surgical instruments in a camera image so that a robotic scrub nurse can pick the requested one"
+subtitle: "TAIA project report — AI part: colour rules vs machine learning vs deep learning"
 author: "Lluís Francesc Collell Erra — BSc in Biomedical Engineering, Universitat de Girona"
 date: "30 November 2026"
 geometry: margin=2.2cm
@@ -17,7 +17,8 @@ header-includes:
 
 Code: <https://github.com/lc-R5/scrub-nurse-computer-vision-ur3> (also attached as a zip).
 
-# Problem and setup
+# Introduction and motivation
+
 
 **Scope: this report covers only the AI / computer-vision part of the project.** Robot control and calibration are not included.
 
@@ -25,19 +26,13 @@ Input: one image from a USB camera above the table. Output: which instruments ar
 
 All detectors return the same object, `Detection(name, confidence, centre)`, and the requested instrument is chosen with one rule: the best detection with that name, or `ERROR` if there is none or its confidence is too low. So the three approaches are interchangeable.
 
-The code follows the report: `colour_detector/` (approach 1), `dataset/` (capture, automatic labelling, review, split), `models/` (approaches 2 and 3) and `evaluation/` (metrics and comparisons).
+**Motivation.** A first solution with coloured stickers works, but it depends on the stickers and on manual tuning. The question of this work is whether learned models (classical machine learning and deep learning) can recognise the instruments themselves, and how to choose and train them correctly with little data and no GPU.
 
-# Approach 1: colour rules (no learning)
+The code follows the report: `colour_detector/` (approach 1), `dataset/` (section 2), `models/` (approaches 2 and 3) and `evaluation/` (section 4).
 
-Each instrument carries a coloured sticker (blue = pliers, green = scissors, red = forceps). Per frame: blur → convert to **HSV** → threshold each colour → clean the mask (morphological opening and closing) → keep the largest blob → its centre is the instrument position. HSV is used because the hue barely changes in shadow, unlike RGB.
 
-Two additions came from live testing: a **temporal filter** (a marker must appear in 3 frames and is kept for 15 frames after being lost) to stop flickering, and a **slider panel** to retune the colour thresholds when the light changes.
+# Available data and knowledge
 
-![Colour rules on the real setup. (a) Request: FOUND → PICK. (b) Colour masks. (c) Instrument removed: MISSING → ERROR. (d) Pieces moved: the green sticker is missed.](figures/phase1_requests.png){width=75%}
-
-**Result:** 6–7.5 ms per frame, 7 of 7 requests answered correctly. But the screenshots showed the green sticker being missed twice. Measuring its pixels explained why: its hue (72) was above the threshold (68) in one frame, and its brightness (31) below the threshold (35) in another. **Weaknesses:** it detects the sticker, not the instrument; it needs manual tuning; and similar colours (skin, a laptop sticker) cause false detections. This motivates learning.
-
-# Dataset
 
 **Capture.** A capture tool saves images in **sessions** (fixed camera, one lighting/layout). It saves automatically when the scene is still. We recorded 2 sessions with stickers and 1 session **without stickers**.
 
@@ -46,6 +41,8 @@ Two additions came from live testing: a **temporal filter** (a marker must appea
 ![Automatic labelling: proposed boxes (left) and objects found by background subtraction (right).](figures/autolabel.png){width=75%}
 
 **Human review.** All labels were checked in a review tool. About 1 in 7 automatic boxes needed a fix (missed green stickers, a laptop sticker labelled as scissors). The no-sticker images were named by hand, so they are an independent test of shape recognition.
+
+## Data analysis and pre-processing
 
 **Split.** Consecutive frames are almost identical, so a random split would leak test images into training (*data leakage*). We split in **contiguous blocks** of each session: first 70 % train, next 15 % validation, last 15 % test.
 
@@ -58,25 +55,29 @@ Two additions came from live testing: a **temporal filter** (a marker must appea
 
 : Dataset.
 
-# Approach 2: classical machine learning
 
-The model classifies the crop inside each box (the box is given).
+**Analysis.** The classes are balanced (one instance of each instrument per image). The main risks found are near-duplicate frames (handled by the block split), label noise from the automatic teacher (handled by the review) and the thin, pale scissors, which background subtraction often cuts. **Pre-processing:** YOLO images resized to 416 px; for classical ML, square crops resized to 64×64 grey; augmentation as described in Section 3.
+
+# Proposal
+
+## Architecture, algorithms and existing approaches
+
+![Schema of the proposal: the colour rules label the data (teacher), two learned models are trained on it, and all three are evaluated on the same test images.](figures/schema.png){width=100%}
+
+We compare three families of existing methods: hand-made rules (OpenCV colour segmentation), classical machine learning on hand-crafted features (HOG [2] with scikit-learn classifiers [3]) and a deep-learning detector (YOLO [1]).
+
+**Approach 1 — colour rules (no learning).** Each instrument carries a coloured sticker (blue = pliers, green = scissors, red = forceps). Per frame: blur → convert to **HSV** → threshold each colour → clean the mask (morphological opening and closing) → keep the largest blob → its centre is the instrument position. HSV is used because the hue barely changes in shadow, unlike RGB.
+
+Two additions came from live testing: a **temporal filter** (a marker must appear in 3 frames and is kept for 15 frames after being lost) to stop flickering, and a **slider panel** to retune the colour thresholds when the light changes.
+
+**Approach 2 — classical machine learning.** The model classifies the crop inside each box (the box is given).
 
 - **Features:** HOG (edge directions on a 64×64 grey crop = shape). Variant: HOG + colour histogram.
 - **Augmentation:** each crop rotated by 0/90/180/270° and mirrored (×8), because HOG is not rotation invariant.
 - **Models:** logistic regression, k-NN, SVM (RBF), random forest.
 - **Selection:** grid search with cross-validation grouped by blocks of frames (no leakage), metric macro-F1. Test used once at the end.
 
-| Features | Log. reg. | k-NN | SVM | Rand. forest | Selected | Test stickers | Test no stickers |
-|---|---|---|---|---|---|---|---|
-| HOG | 0.896 | **0.916** | 0.854 | 0.888 | k-NN | **0.84** | **0.98** |
-| HOG + colour | **0.942** | 0.939 | 0.741 | 0.710 | Log. reg. | 0.76 | 0.95 |
-
-: Cross-validation macro-F1 per model, and test macro-F1 of the selected model.
-
-Adding colour **improved cross-validation but worsened the test**: colour fits the training frames but does not generalise. Shape (HOG) is the more reliable feature.
-
-# Approach 3: deep learning (YOLO11n)
+**Approach 3 — deep learning (YOLO11n).**
 
 | Decision | Choice | Reason |
 |---|---|---|
@@ -93,6 +94,38 @@ Three experiments differ **only in data augmentation**:
 - **E1:** default augmentation.
 - **E2:** any rotation and vertical flips (the camera looks down, so orientation does not matter), brightness changes, and random colours (so the model cannot rely on sticker colour).
 - **E3:** E2 without the rotation. Added after E2 gave looser boxes (see below).
+
+## Initial prospection (code and first experiments)
+
+The colour rules were implemented first and tested live with keys that simulate the surgeon's request.
+
+![Colour rules on the real setup. (a) Request: FOUND → PICK. (b) Colour masks. (c) Instrument removed: MISSING → ERROR. (d) Pieces moved: the green sticker is missed.](figures/phase1_requests.png){width=75%}
+
+**Result:** 6–7.5 ms per frame, 7 of 7 requests answered correctly. But the screenshots showed the green sticker being missed twice. Measuring its pixels explained why: its hue (72) was above the threshold (68) in one frame, and its brightness (31) below the threshold (35) in another. **Weaknesses:** it detects the sticker, not the instrument; it needs manual tuning; and similar colours (skin, a laptop sticker) cause false detections. This motivates learning.
+
+# Experiments
+
+## Methodology
+
+- **Same test images for all methods**, plus an extra test session **without stickers** (does the model learn shape or sticker colour?).
+- **Selection only on validation**: grouped cross-validation (classical ML, macro-F1) and validation fitness (YOLO). The test sets are used once, to confirm.
+- **Metrics:** precision, recall, F1 and mAP at IoU ≥ 0.5 (mAP50-95 for box tightness); time per image on CPU.
+- **Ablation:** E3 isolates the effect of rotation found in E2. **Learning curve:** decide whether more data is needed. **Threshold:** chosen with a safety criterion.
+
+## Results
+
+### Classical machine learning
+
+| Features | Log. reg. | k-NN | SVM | Rand. forest | Selected | Test stickers | Test no stickers |
+|---|---|---|---|---|---|---|---|
+| HOG | 0.896 | **0.916** | 0.854 | 0.888 | k-NN | **0.84** | **0.98** |
+| HOG + colour | **0.942** | 0.939 | 0.741 | 0.710 | Log. reg. | 0.76 | 0.95 |
+
+: Cross-validation macro-F1 per model, and test macro-F1 of the selected model.
+
+Adding colour **improved cross-validation but worsened the test**: colour fits the training frames but does not generalise. Shape (HOG) is the more reliable feature.
+
+### Deep learning (YOLO11n)
 
 **Training.** About 13 s per epoch on the CPU. The losses decrease steadily and validation mAP stabilises after ~15 epochs, with no sign of overfitting.
 
@@ -114,7 +147,7 @@ Three experiments differ **only in data augmentation**:
 
 ![YOLO predictions without stickers: the instruments are recognised by their shape.](figures/predictions_E2_nosticker.png){width=72%}
 
-# Comparison and decisions
+### Comparison, threshold and learning curve
 
 | Method | With stickers | Without stickers | Time |
 |---|---|---|---|
@@ -134,7 +167,7 @@ With stickers, all methods are similar. **Without stickers, only the learned mod
 
 ![Learning curve: test macro-F1 versus number of training images.](figures/learning_curve.png){width=55%}
 
-# Conclusions
+# Conclusions and future work
 
 - Colour rules are fast but depend on the stickers and on manual tuning.
 - Learned models recognise the instruments by shape; without stickers YOLO reaches mAP50 0.99 against 0.45 for the rules.
