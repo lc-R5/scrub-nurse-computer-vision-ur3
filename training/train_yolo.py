@@ -21,6 +21,7 @@ Design decisions
                    changes (hsv_v); and colour is randomised (strong hue shift, BGR channel
                    swap) so the network cannot learn the sticker colour as a shortcut and
                    must learn the instrument's shape.
+    E3 "ablation" E2 without the arbitrary rotation (added after E2 produced looser boxes).
   Hypothesis: E1 scores well while the stickers are present but drops without them; E2
   is more robust. Tested with the "nosticker" set in training.evaluate.
 """
@@ -37,6 +38,9 @@ COMMON = dict(imgsz=416, batch=8, patience=10, device="cpu", workers=2, seed=0, 
 EXPERIMENTS = {
     "E1": dict(),  # Ultralytics default augmentation
     "E2": dict(degrees=180, flipud=0.5, fliplr=0.5, hsv_h=0.5, hsv_s=0.7, hsv_v=0.5, bgr=0.5),
+    # E3 = E2 without arbitrary-angle rotation (ablation): tests whether E2's looser boxes
+    # come from rotating axis-aligned boxes. Flips still give 4 orientations for free.
+    "E3": dict(degrees=0, flipud=0.5, fliplr=0.5, hsv_h=0.5, hsv_s=0.7, hsv_v=0.5, bgr=0.5),
 }
 
 
