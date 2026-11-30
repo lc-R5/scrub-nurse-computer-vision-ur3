@@ -145,6 +145,7 @@ Results and figures are written to `results/training/`.
 | HOG + k-NN, boxes given (macro-F1) | 0.84 | 0.98 |
 | YOLO11n E1 (mAP@0.5) | 0.80 | 0.99 |
 | YOLO11n E2 (mAP@0.5) | 0.79 | 0.99 |
+| **YOLO11n E3, selected on validation** (mAP@0.5) | 0.81 | 0.99 |
 
 The report is built with `pandoc docs/report/report.md -o docs/report/report.pdf --pdf-engine=xelatex`.
 
