@@ -63,5 +63,14 @@ python -m perception.color_markers --image a.jpg # single image
 | `w` | Write tuned HSV ranges to `config/hsv_ranges.json` |
 | `q` | Quit |
 
+**Stability.** A temporal filter (`Stabilizer`) stops markers flickering when the light
+changes: a marker appears only after 3 detections, stays for 15 frames (~0.5 s) after it is
+lost, and its centre is smoothed with a moving average. A piece that is really removed is
+reported as `MISSING` after ~0.5 s.
+
+**Lighting.** The default ranges accept low brightness (shadow) and low saturation
+(strong light). Values saved with `w` in `config/hsv_ranges.json` override the defaults;
+delete that file to go back to them.
+
 HSV is used instead of RGB because hue separates colour from brightness, so detection is
 more robust to lighting changes. Red needs two hue ranges because it wraps around 0.

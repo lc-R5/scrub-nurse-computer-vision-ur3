@@ -29,11 +29,15 @@ RESULTS_DIR = Path("results/phase1")
 
 # Per colour: [H_min, H_max, S_min, V_min] on the OpenCV scale (H 0-179, S and V 0-255).
 # If H_min > H_max the hue range wraps around 0 (needed for red).
+# Low V_min accepts pieces in shadow; low S_min accepts washed-out pieces under strong light.
 DEFAULT_RANGES = {
-    "red": [170, 10, 120, 70],
-    "green": [40, 85, 70, 50],
-    "blue": [95, 130, 120, 50],
+    "red": [165, 12, 80, 40],
+    "green": [35, 90, 50, 35],
+    "blue": [90, 135, 70, 35],
 }
+HOLD_FRAMES = 15  # keep a marker this many frames after it disappears (~0.5 s at 30 fps)
+CONFIRM_FRAMES = 3  # frames a new marker must be seen before it is shown
+SMOOTHING = 0.4  # weight of the newest centre in the moving average (1 = no smoothing)
 DRAW_BGR = {"red": (0, 0, 255), "green": (0, 200, 0), "blue": (255, 80, 0)}
 MIN_AREA = 150  # pixels; smaller blobs are treated as noise
 KERNEL = np.ones((5, 5), np.uint8)
@@ -81,6 +85,43 @@ def detect(frame: np.ndarray, ranges: dict[str, list[int]], min_area: float = MI
         bbox = tuple(int(v) for v in cv2.boundingRect(c))
         markers[color] = Marker(color, center, float(cv2.contourArea(c)), bbox)
     return markers, masks
+
+
+class Stabilizer:
+    """Temporal filter so markers don't flicker when the light changes.
+
+    - A marker appears only after CONFIRM_FRAMES consecutive detections.
+    - It is kept for HOLD_FRAMES frames after it stops being detected.
+    - Its centre is an exponential moving average, so it doesn't jitter.
+    """
+
+    def __init__(self, hold=HOLD_FRAMES, confirm=CONFIRM_FRAMES, alpha=SMOOTHING):
+        self.hold, self.confirm, self.alpha = hold, confirm, alpha
+        self.shown: dict[str, Marker] = {}
+        self.hits: dict[str, int] = {}
+        self.misses: dict[str, int] = {}
+
+    def update(self, markers: dict) -> dict:
+        out = {}
+        for color, mk in markers.items():
+            prev = self.shown.get(color)
+            if mk is not None:
+                self.hits[color] = self.hits.get(color, 0) + 1
+                self.misses[color] = 0
+                if prev is not None:
+                    a = self.alpha
+                    cx = round(a * mk.center[0] + (1 - a) * prev.center[0])
+                    cy = round(a * mk.center[1] + (1 - a) * prev.center[1])
+                    self.shown[color] = Marker(color, (cx, cy), mk.area, mk.bbox)
+                elif self.hits[color] >= self.confirm:
+                    self.shown[color] = mk
+            else:
+                self.misses[color] = self.misses.get(color, 0) + 1
+                if self.misses[color] > self.hold:  # really gone: reset
+                    self.shown.pop(color, None)
+                    self.hits[color] = 0
+            out[color] = self.shown.get(color)
+        return out
 
 
 def annotate(frame: np.ndarray, markers: dict, latency_ms: float) -> np.ndarray:
@@ -162,6 +203,7 @@ def run_camera(index: int, ranges) -> None:
     if not cap.isOpened():
         raise SystemExit(f"Cannot open camera {index}. Try --camera 1")
     tuner = None
+    stabilizer = Stabilizer()
     try:
         while True:
             ok, frame = cap.read()
@@ -170,7 +212,8 @@ def run_camera(index: int, ranges) -> None:
             if tuner:
                 tuner.update()
             t0 = time.perf_counter()
-            markers, masks = detect(frame, ranges)
+            raw, masks = detect(frame, ranges)
+            markers = stabilizer.update(raw)
             latency = (time.perf_counter() - t0) * 1000
             annotated = annotate(frame, markers, latency)
             cv2.imshow("Phase 1 - colour markers", annotated)
