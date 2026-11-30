@@ -59,14 +59,20 @@ python -m perception.color_markers --image a.jpg # single image
 | Key | Action |
 |---|---|
 | `s` | Save snapshot to `results/phase1/` (raw, annotated, masks, JSON) |
-| `t` | Show/hide HSV tuning sliders |
-| `w` | Write tuned HSV ranges to `config/hsv_ranges.json` |
+| `t` | Show/hide the colour tuning panel (open by default) |
+| `w` | Save tuned values to `config/hsv_ranges.json` (loaded on next start) |
+| `r` | Reset values to the built-in defaults |
 | `q` | Quit |
 
 **Stability.** A temporal filter (`Stabilizer`) stops markers flickering when the light
 changes: a marker appears only after 3 detections, stays for 15 frames (~0.5 s) after it is
 lost, and its centre is smoothed with a moving average. A piece that is really removed is
 reported as `MISSING` after ~0.5 s.
+
+**Tuning panel.** A *Colour tuning* window opens with the camera. It has four sliders per
+colour, all visible at once: `H min`/`H max` (hue band), `S min` (raise to reject grey,
+white or washed-out areas) and `V min` (lower to accept pieces in shadow). Changes apply
+immediately; the panel shows each colour's hue band and current values.
 
 **Lighting.** The default ranges accept low brightness (shadow) and low saturation
 (strong light). Values saved with `w` in `config/hsv_ranges.json` override the defaults;

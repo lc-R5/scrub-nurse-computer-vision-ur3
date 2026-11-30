@@ -11,8 +11,9 @@ Usage (from the repository root):
 
 Keys in live mode:
     s  save a snapshot (raw, annotated, masks, JSON) to results/phase1/
-    t  show/hide the HSV tuning sliders
-    w  write the tuned HSV values to config/hsv_ranges.json
+    t  show/hide the colour tuning panel (open by default)
+    w  save the tuned values to config/hsv_ranges.json (loaded on next start)
+    r  reset the values to the built-in defaults
     q  quit
 """
 import argparse
@@ -161,25 +162,49 @@ def save_snapshot(frame, annotated, masks, markers, latency_ms) -> Path:
 
 
 class Tuner:
-    """Trackbar window to adjust one colour's HSV range at a time."""
-    WIN = "HSV tuning"
+    """Colour tuning panel: sliders for all three colours at once.
+
+    Each colour has H min, H max (hue band), S min (raise to reject grey/white or
+    washed-out areas) and V min (lower to accept pieces in shadow). The panel image
+    shows each colour's hue band and its current values.
+    """
+    WIN = "Colour tuning"
     FIELDS = [("H min", 179), ("H max", 179), ("S min", 255), ("V min", 255)]
 
     def __init__(self, ranges):
-        self.ranges, self.colors, self.current = ranges, list(ranges), -1
-        cv2.namedWindow(self.WIN)
-        cv2.createTrackbar("colour 0=R 1=G 2=B", self.WIN, 0, len(self.colors) - 1, lambda _: None)
-        for name, top in self.FIELDS:
-            cv2.createTrackbar(name, self.WIN, 0, top, lambda _: None)
+        self.ranges = ranges
+        cv2.namedWindow(self.WIN, cv2.WINDOW_NORMAL)
+        for color, values in ranges.items():
+            for (name, top), v in zip(self.FIELDS, values):
+                cv2.createTrackbar(f"{color} {name}", self.WIN, v, top, lambda _: None)
 
     def update(self):
-        idx = cv2.getTrackbarPos("colour 0=R 1=G 2=B", self.WIN)
-        color = self.colors[idx]
-        if idx != self.current:  # colour switched: load its values into the sliders
-            self.current = idx
-            for (name, _), v in zip(self.FIELDS, self.ranges[color]):
-                cv2.setTrackbarPos(name, self.WIN, v)
-        self.ranges[color] = [cv2.getTrackbarPos(n, self.WIN) for n, _ in self.FIELDS]
+        for color in self.ranges:
+            self.ranges[color] = [cv2.getTrackbarPos(f"{color} {n}", self.WIN)
+                                  for n, _ in self.FIELDS]
+        cv2.imshow(self.WIN, self.legend())
+
+    def set(self, ranges):
+        for color, values in ranges.items():
+            for (name, _), v in zip(self.FIELDS, values):
+                cv2.setTrackbarPos(f"{color} {name}", self.WIN, v)
+
+    def legend(self) -> np.ndarray:
+        """One row per colour: hue strip (selected band bright) + current values."""
+        row_h, width = 34, 540
+        img = np.full((row_h * len(self.ranges), width, 3), 30, np.uint8)
+        hues = np.arange(180, dtype=np.uint8)
+        for i, (color, (h_lo, h_hi, s_lo, v_lo)) in enumerate(self.ranges.items()):
+            inside = (hues >= h_lo) & (hues <= h_hi) if h_lo <= h_hi else (hues >= h_lo) | (hues <= h_hi)
+            hsv = np.stack([hues, np.full(180, 255, np.uint8),
+                            np.where(inside, 255, 60).astype(np.uint8)], axis=-1)
+            strip = cv2.cvtColor(hsv[None], cv2.COLOR_HSV2BGR)
+            y = i * row_h
+            img[y + 6:y + row_h - 6, 10:190] = cv2.resize(strip, (180, row_h - 12),
+                                                          interpolation=cv2.INTER_NEAREST)
+            cv2.putText(img, f"{color:5s} H {h_lo}-{h_hi}  S>={s_lo}  V>={v_lo}", (200, y + 22),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.5, DRAW_BGR[color], 1)
+        return img
 
     def close(self):
         cv2.destroyWindow(self.WIN)
@@ -202,7 +227,7 @@ def run_camera(index: int, ranges) -> None:
     cap = cv2.VideoCapture(index)
     if not cap.isOpened():
         raise SystemExit(f"Cannot open camera {index}. Try --camera 1")
-    tuner = None
+    tuner = Tuner(ranges)  # tuning panel open by default
     stabilizer = Stabilizer()
     try:
         while True:
@@ -230,6 +255,11 @@ def run_camera(index: int, ranges) -> None:
                     tuner = None
                 else:
                     tuner = Tuner(ranges)
+            elif key == ord("r"):  # back to the built-in defaults
+                ranges.update({k: list(v) for k, v in DEFAULT_RANGES.items()})
+                if tuner:
+                    tuner.set(ranges)
+                print("HSV ranges reset to defaults")
             elif key == ord("w"):
                 CONFIG_PATH.parent.mkdir(exist_ok=True)
                 CONFIG_PATH.write_text(json.dumps(ranges, indent=2))
