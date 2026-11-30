@@ -7,6 +7,7 @@ Pipeline per frame:
 Usage (from the repository root):
     python -m perception.color_markers                 # live camera 0
     python -m perception.color_markers --camera 1      # another camera
+    python -m perception.color_markers --camera /dev/v4l/by-id/usb-...-video-index0  # stable name (Linux)
     python -m perception.color_markers --image a.jpg   # a single image
 
 Keys in live mode:
@@ -284,8 +285,15 @@ def available_cameras(max_index: int = 10) -> list[int]:
     return found
 
 
-def run_camera(index: int, ranges) -> None:
-    cap = cv2.VideoCapture(index)
+def open_camera(source: str) -> cv2.VideoCapture:
+    """Open a camera by number ("2") or by device path ("/dev/v4l/by-id/...")."""
+    if source.isdigit():
+        return cv2.VideoCapture(int(source))
+    return cv2.VideoCapture(source, cv2.CAP_V4L2)
+
+
+def run_camera(index: str, ranges) -> None:
+    cap = open_camera(index)
     if not cap.isOpened():
         working = available_cameras()
         raise SystemExit(f"Cannot open camera {index} (wrong number, or another program is using it).\n"
@@ -347,7 +355,8 @@ def run_camera(index: int, ranges) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--camera", type=int, default=0)
+    parser.add_argument("--camera", default="0",
+                        help="camera number, or a stable path such as /dev/v4l/by-id/usb-...-video-index0")
     parser.add_argument("--image")
     args = parser.parse_args()
     ranges = load_ranges()

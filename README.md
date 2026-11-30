@@ -57,6 +57,10 @@ python -m perception.color_markers               # live camera (use --camera 1 i
 python -m perception.color_markers --image a.jpg # single image
 ```
 
+On Linux, camera numbers can change when a camera is reconnected. Use its stable path
+instead: `ls /dev/v4l/by-id/` and pass the entry ending in `video-index0`, e.g.
+`--camera /dev/v4l/by-id/usb-<camera-name>-video-index0`.
+
 | Key | Action |
 |---|---|
 | `1` / `2` / `3` | Request pliers / scissors / forceps (FOUND → PICK or MISSING → ERROR; auto-saves) |
