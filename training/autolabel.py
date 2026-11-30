@@ -23,6 +23,25 @@ UNKNOWN = -1
 DIFF_THRESHOLD = 28  # colour difference that counts as "something on the table"
 MIN_OBJECT_AREA = 800  # pixels; smaller foreground blobs are noise
 PAD = 4  # pixels added around each box
+STICKER_AREA = (60, 3000)  # pixels; a hand or a large red object is bigger than a sticker
+STICKER_SOLIDITY = 0.8  # area / convex hull area; stickers are compact squares or circles
+
+
+def sticker_centres(masks: dict) -> list[tuple[str, tuple[int, int]]]:
+    """All sticker-like blobs per colour (sticker-sized and compact), as (colour, centre)."""
+    found = []
+    for color, mask in masks.items():
+        contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        for c in contours:
+            area = cv2.contourArea(c)
+            hull = cv2.contourArea(cv2.convexHull(c))
+            if not (STICKER_AREA[0] <= area <= STICKER_AREA[1]) or hull == 0:
+                continue
+            if area / hull < STICKER_SOLIDITY:
+                continue
+            m = cv2.moments(c)
+            found.append((color, (int(m["m10"] / m["m00"]), int(m["m01"] / m["m00"]))))
+    return found
 
 
 def foreground_mask(frame: np.ndarray, background: np.ndarray, threshold: int = DIFF_THRESHOLD):
@@ -43,16 +62,19 @@ def propose(frame, background, ranges, stickers: bool = True, threshold: int = D
     flags, owners = [], {}
 
     if stickers:
-        markers, _ = detect(frame, ranges)
-        for color, mk in markers.items():
+        _, masks = detect(frame, ranges)
+        seen = {}
+        for color, (cx, cy) in sticker_centres(masks):
             name = INSTRUMENTS[color]
-            if mk is None:
-                continue
-            comp = labels[mk.center[1], mk.center[0]]
+            comp = labels[cy, cx]
             if comp == 0 or stats[comp, cv2.CC_STAT_AREA] < MIN_OBJECT_AREA:
-                flags.append(f"{name}: sticker not inside an object")
-                continue
-            owners.setdefault(comp, []).append(CLASSES.index(name))
+                continue  # coloured speck on the table, not on an object
+            seen.setdefault(name, set()).add(comp)
+            if CLASSES.index(name) not in owners.get(comp, []):
+                owners.setdefault(comp, []).append(CLASSES.index(name))
+        for name, comps in seen.items():
+            if len(comps) > 1:
+                flags.append(f"{name}: sticker colour found on {len(comps)} objects")
 
     boxes = []
     for comp in range(1, n):

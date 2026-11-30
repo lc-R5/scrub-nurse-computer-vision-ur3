@@ -16,3 +16,6 @@ runs/
 
 # Test outputs
 results/
+
+# Dataset
+data/
