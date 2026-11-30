@@ -5,8 +5,8 @@ surgical instrument, pick it up and hand it to the surgeon, adapting the deliver
 position of the surgeon's hand.
 
 > Academic project in progress (BSc in Biomedical Engineering, University of Girona).
-> **Status:** Phase 1 (colour markers) implemented and tested on the real setup. Phase 2
-> (YOLO training pipeline + classical ML baseline) implemented. Robot, calibration and hand
+> **Status:** Phase 1 (colour markers) and Phase 2 (dataset, YOLO11n, classical ML, evaluation)
+> implemented and evaluated on real data. Report: [`docs/report/report.pdf`](docs/report/report.pdf). Robot, calibration and hand
 > modules are still skeletons.
 
 ## Structure
@@ -132,6 +132,17 @@ python -m training.compare_all                                # one table + figu
 | `train_classic` | HOG (shape) and HOG+colour features with LogReg / k-NN / SVM / Random Forest, grid search with session-grouped CV | Classical ML vs deep learning on the same data |
 
 Results and figures are written to `results/training/`.
+
+**Results** (held-out test frames; full analysis in the report):
+
+| Method | With stickers | Without stickers |
+|---|---|---|
+| Rule-based colour detector (F1) | 0.81 | 0.45 |
+| HOG + k-NN, boxes given (macro-F1) | 0.84 | 0.98 |
+| YOLO11n E1 (mAP@0.5) | 0.80 | 0.99 |
+| YOLO11n E2 (mAP@0.5) | 0.79 | 0.99 |
+
+The report is built with `pandoc docs/report/report.md -o docs/report/report.pdf --pdf-engine=xelatex`.
 
 Live demo with the trained model (also without stickers):
 `python -m perception.detector --camera 2` (E2 weights by default; `1`/`2`/`3` request an

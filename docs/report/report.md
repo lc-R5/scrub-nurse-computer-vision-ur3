@@ -14,7 +14,7 @@ header-includes:
   - \usepackage{booktabs}
 ---
 
-**Abstract.** A robotic scrub nurse must know *which* surgical instrument is on the table and *where* it is before a UR3 arm can hand it to the surgeon. This report develops that perception module in three steps and compares them on the same real data. (1) A rule-based detector finds coloured stickers in HSV space; it runs in about 7 ms per frame and correctly answered all test requests, but it depends on the stickers and on manual colour tuning. (2) This detector is then reused as a *teacher*: together with background subtraction it labels a dataset automatically, which is reviewed by a human and split by capture session to avoid data leakage. (3) Two learned models are trained on it: a classical machine-learning pipeline (HOG features with logistic regression, k-NN, SVM and random forest, selected by grouped cross-validation) and a deep-learning detector (YOLO11n, fine-tuned with transfer learning) with two augmentation strategies. A test set recorded **without stickers** measures whether each model learned the instruments' shape or just the sticker colour (*shortcut learning*). {{ABSTRACT_RESULT}}
+**Abstract.** A robotic scrub nurse must know *which* surgical instrument is on the table and *where* it is before a UR3 arm can hand it to the surgeon. This report develops that perception module in three steps and compares them on the same real data. (1) A rule-based detector finds coloured stickers in HSV space; it runs in about 7 ms per frame and correctly answered all test requests, but it depends on the stickers and on manual colour tuning. (2) This detector is then reused as a *teacher*: together with background subtraction it labels a dataset automatically, which is reviewed by a human and split by capture session to avoid data leakage. (3) Two learned models are trained on it: a classical machine-learning pipeline (HOG features with logistic regression, k-NN, SVM and random forest, selected by grouped cross-validation) and a deep-learning detector (YOLO11n, fine-tuned with transfer learning) with two augmentation strategies. A test set recorded **without stickers** measures whether each model learned the instruments' shape or just the sticker colour (*shortcut learning*). On the test frames with stickers the three approaches performed similarly (YOLO11n mAP@0.5 = 0.80, rule-based F1 = 0.81, HOG + k-NN macro-F1 = 0.84 when given the boxes). Without stickers the rule-based detector collapsed (F1 = 0.45; it only found the pliers, through their blue handles), while YOLO kept mAP@0.5 = 0.99 and HOG + k-NN 0.98: the learned models recognise the instruments' shape. The shortcut hypothesis was not confirmed, the task-specific augmentation increased recall but loosened the boxes, and the main error source was inconsistent labels for the thin scissors.
 
 Code: <https://github.com/lc-R5/scrub-nurse-computer-vision-ur3> (complete code also attached as a zip).
 
@@ -79,7 +79,7 @@ Drawing boxes by hand is slow, so labels are generated automatically (*weak supe
 
 ## Human review
 
-Every label was reviewed in a small tool (accept, rename, delete or draw boxes). The review found two systematic teacher errors: green stickers missed in frames captured before the green thresholds were fixed (corrected by re-running the labelling with the new thresholds), and **false positives from the background** — an adhesive on the laptop has a sticker-like green and was labelled as scissors when the laptop had moved after the background photo (Figure 4). The images of the no-sticker session cannot be labelled by colour at all, so their boxes were named manually; this is what makes them an independent test of shape recognition. {{LABEL_QUALITY}}
+Every label was reviewed in a small tool (accept, rename, delete or draw boxes). The review found two systematic teacher errors: green stickers missed in frames captured before the green thresholds were fixed (corrected by re-running the labelling with the new thresholds), and **false positives from the background** — an adhesive on the laptop has a sticker-like green and was labelled as scissors when the laptop had moved after the background photo (Figure 4). The images of the no-sticker session cannot be labelled by colour at all, so their boxes were named manually; this is what makes them an independent test of shape recognition. To quantify the teacher's quality, it was re-run afterwards on the reviewed images: against the human-reviewed labels it reached precision 0.89 and recall 0.85 on the training frames (Table 6), i.e. roughly one automatic box in seven had to be corrected, added or removed.
 
 ![Teacher error found in review: the laptop (top-left, green box) was labelled as scissors because of an adhesive with a sticker-like colour.](figures/review_false_positive.png){width=55%}
 
@@ -87,7 +87,16 @@ Every label was reviewed in a small tool (accept, rename, delete or draw boxes).
 
 Consecutive frames of one session are near-duplicates. A random split would put almost identical images in training and test, and the test score would be inflated (*data leakage*). The split is therefore done **by session**, or, when a session must be split, by **contiguous blocks** of frames in capture order (first 70 % train, next 15 % validation, last 15 % test), never by random frames. The no-sticker session is a second, harder test set.
 
-{{DATASET_TABLE}}
+Two sessions with stickers were recorded (s01, s02) plus one without stickers (s03). With only two sticker sessions, each was split into contiguous 70/15/15 blocks. Images that still contained an unnamed box were skipped.
+
+| Split | Sessions | Images | Pliers | Scissors | Forceps | Skipped |
+|---|---|---|---|---|---|---|
+| train | s01, s02 (first 70 %) | 73 | 72 | 73 | 73 | 3 |
+| val | s01, s02 (next 15 %) | 17 | 17 | 17 | 17 | 0 |
+| test | s01, s02 (last 15 %) | 15 | 15 | 15 | 15 | 0 |
+| test, no stickers | s03 | 21 | 21 | 21 | 21 | 1 |
+
+: Final dataset (126 images, 377 boxes).
 
 # Models and training decisions
 
@@ -98,7 +107,7 @@ Consecutive frames of one session are near-duplicates. A random split would put 
 | Architecture | YOLO11n (≈2.6 M parameters) | Smallest YOLO; must run in real time on a laptop CPU; 3 classes do not need a larger network |
 | Initialisation | COCO-pretrained (transfer learning) | ~100 images are far too few to train from scratch; the backbone already encodes edges, textures and shapes |
 | Input size | 416 px (default 640) | Faster on CPU; instruments are large in the image |
-| Epochs / stopping | up to {{EPOCHS}} epochs, early stopping (patience 10) on the validation set | Stop when validation performance no longer improves, to avoid overfitting |
+| Epochs / stopping | up to 40 epochs, early stopping (patience 10) on the validation set | Stop when validation performance no longer improves, to avoid overfitting |
 | Optimiser, batch | Ultralytics default (auto), batch 8, seed 0 | Robust defaults; small batch for CPU memory; fixed seed for reproducibility |
 
 : YOLO training decisions (common to both experiments).
@@ -127,27 +136,86 @@ The Phase 1 detector (with background subtraction for the box) is evaluated on t
 
 ## Training
 
-{{TRAINING_CURVES}}
+Both experiments ran the full 40 epochs (≈13 s per epoch on the laptop CPU, ≈10 min per experiment); early stopping did not trigger because the validation fitness kept improving slowly. In E1 (Figure 5) the training losses fall steadily, validation mAP@0.5 rises quickly and plateaus at 0.82–0.86 from about epoch 12, and the stricter mAP@0.5:0.95 keeps improving until about epoch 32. The validation losses show a bump around epochs 13–20 before decreasing again, but there is no sustained divergence between training and validation, so the model is **not overfitting**: it is limited by the amount and quality of the data rather than by training time. E2 (Figure 6) converges more slowly and to lower values, as expected with much stronger augmentation.
+
+![Training curves of E1 (default augmentation). Top: training losses and validation precision/recall; bottom: validation losses and mAP.](figures/E1_results.png){width=88%}
+
+![Training curves of E2 (task-specific augmentation).](figures/E2_results.png){width=88%}
 
 ## Test results
 
-{{YOLO_RESULTS}}
+| Model | Test set | Precision | Recall | mAP@0.5 | mAP@0.5:0.95 | ms/image (CPU) |
+|---|---|---|---|---|---|---|
+| E1 default | stickers | **0.784** | 0.844 | **0.804** | **0.516** | 31.4 |
+| E2 task aug. | stickers | 0.726 | **0.911** | 0.789 | 0.417 | 25.7 |
+| E1 default | no stickers | **0.966** | **0.999** | **0.996** | **0.830** | 27.9 |
+| E2 task aug. | no stickers | 0.960 | 0.945 | 0.991 | 0.705 | 29.4 |
 
-{{CLASSIC_RESULTS}}
+: YOLO11n results on the held-out test sets.
+
+Per class (AP@0.5, E1, stickers): pliers 0.91, **scissors 0.54**, forceps 0.96. Almost all of the gap to a perfect score comes from the scissors. The predictions (Figure 7) show why: the scissors are always found and correctly named, but the predicted box covers the disc and the handle rings and not always the long, thin, pale blades — and the reference labels themselves are inconsistent on this point (see Discussion). The confusion matrix (Figure 8) shows almost no confusion *between* instruments; the errors are boxes that do not overlap the label enough (IoU < 0.5).
+
+![YOLO11n E1 predictions on test frames with stickers (class and confidence).](figures/predictions_E1_test.png){width=92%}
+
+![Normalised confusion matrix of E1 on the test frames with stickers.](figures/confusion_E1_test.png){width=55%}
+
+On the test set **without stickers** both models are almost perfect (mAP@0.5 ≈ 0.99, Figure 9): they recognise the instruments by their shape.
+
+![YOLO11n E2 predictions on the no-sticker test session.](figures/predictions_E2_nosticker.png){width=92%}
+
+| Features | Log. reg. | k-NN | SVM-RBF | Random forest | Selected | Test (stickers) acc / F1 | Test (no stickers) acc / F1 |
+|---|---|---|---|---|---|---|---|
+| HOG (shape) | 0.896 | **0.916** | 0.854 | 0.888 | k-NN | **0.844 / 0.841** | **0.984 / 0.984** |
+| HOG + colour | **0.942** | 0.939 | 0.741 | 0.710 | Log. reg. | 0.756 / 0.759 | 0.952 / 0.952 |
+
+: Classical ML: grouped cross-validation macro-F1 per classifier (model selection) and test results of the selected model.
+
+With shape features alone, k-NN was selected (CV macro-F1 0.92) and reached 0.84 macro-F1 on the sticker test and 0.98 without stickers (Figure 10). Adding colour features **raised the cross-validation score** (0.94) **but lowered the test score** (0.76): the colour histogram fits the colour and lighting of the training frames, which do not transfer to new frames — a small-scale example of overfitting to a fragile cue, and the same lesson as the rule-based detector.
+
+![Classical ML (HOG + k-NN) confusion matrices on the two test sets.](figures/classic_confusion_HOG.png){width=80%}
+
+| Split | Precision | Recall | F1 | ms/image |
+|---|---|---|---|---|
+| train | 0.894 | 0.853 | 0.873 | 26.6 |
+| val | 0.750 | 0.765 | 0.757 | 29.0 |
+| test (stickers) | 0.818 | 0.800 | 0.809 | 32.4 |
+| test (no stickers) | 0.905 | 0.302 | 0.452 | 29.7 |
+
+: Rule-based detector (colour stickers + background subtraction) against the reviewed labels, IoU ≥ 0.5. Without stickers its recall is 0.91 for the pliers and 0 for scissors and forceps.
 
 ## Comparison of the three approaches
 
-{{COMPARISON}}
+| Method | Task (metric) | Test, stickers | Test, no stickers | ms |
+|---|---|---|---|---|
+| Rule-based (colour + background) | detection (F1, IoU 0.5) | 0.809 | 0.452 | 32.4 / image |
+| Classical ML: HOG + k-NN | classification of given boxes (macro-F1) | **0.841** | 0.984 | 0.7 / crop |
+| Classical ML: HOG + colour + log. reg. | classification of given boxes (macro-F1) | 0.759 | 0.952 | 0.05 / crop |
+| YOLO11n E1 (deep learning) | detection (mAP@0.5) | 0.804 | **0.996** | 31.4 / image |
+| YOLO11n E2 (deep learning) | detection (mAP@0.5) | 0.789 | 0.991 | 25.7 / image |
+
+: Summary of all methods on the same test images. The metrics differ by task and are not strictly interchangeable: the classical models only classify boxes they are given, an easier task than detection.
+
+![Rule-based vs classical ML vs deep learning on the two test sets.](figures/comparison.png){width=92%}
 
 # Discussion
 
-{{DISCUSSION}}
+**Learned models remove the dependency on stickers.** This is the central result. With stickers, the three approaches are similar (0.76–0.84). Without stickers, the rule-based detector loses scissors and forceps completely and keeps the pliers only because their handles happen to be blue, whereas YOLO (mAP@0.5 0.99) and HOG + k-NN (0.98) still recognise all three. For the robot this means an instrument can be identified even if a sticker falls off, and the threshold tuning of Phase 1 is no longer needed.
+
+**The shortcut hypothesis was not confirmed.** E1, trained with stickers and only mild colour augmentation, did *not* learn the sticker as a shortcut: it is as good as E2 without stickers. A likely reason is that the stickers are small (about 10 × 10 px at the 416 px input) while the instruments are large and have very different shapes, and the pretrained backbone already favours shape and texture features. A related caution: all models score *higher* on the no-sticker session than on the sticker test frames. This is not because stickers hurt; the two sets differ in other ways — a different session and layout, and labels named carefully by hand instead of the noisier automatic labels. Comparisons between methods *on the same set* are fair; comparisons *between the two sets* should be read with care.
+
+**Label quality limits the measured performance.** The scissors (AP 0.54) and the moderate mAP@0.5:0.95 (0.52) point to localisation disagreements rather than recognition errors: the thin, pale blades of the scissors are often missed by background subtraction, so the automatic boxes sometimes cover the whole instrument and sometimes only the disc and handles. The model learns this ambiguity and is then penalised for it. The teacher's measured agreement with the reviewed labels (F1 ≈ 0.87 on training frames) confirms that the labels are noisy. The best improvement is therefore not a bigger network but **more consistent labels**, e.g. a clear rule (always the whole instrument) and manual correction of the scissors boxes.
+
+**Task-specific augmentation: a trade-off.** E2 increased recall (0.91 vs 0.84) but reduced precision and especially mAP@0.5:0.95 (0.42 vs 0.52 with stickers; 0.71 vs 0.83 without). The likely cause is a side effect of rotating images that have axis-aligned boxes: after a rotation by an arbitrary angle, the new label is the bounding box of the rotated box, which is larger than the object, so the network learns looser boxes. Restricting rotations to multiples of 90°, or using oriented boxes (YOLO-OBB), would keep the rotation invariance without this cost. This is a good example of an augmentation that encodes correct prior knowledge (orientation does not matter) but interacts badly with the label format.
+
+**Classical ML vs deep learning.** On this small, controlled dataset, HOG + k-NN is competitive and runs in under 1 ms per crop, but it solves an easier problem: it needs the box from somewhere else (background subtraction, which fails when objects touch or the camera moves). YOLO detects and classifies in one pass at ~26–31 ms per image on a CPU (≈30 frames/s), which is sufficient for real-time use next to the robot. With more varied data, the learned features of the CNN are expected to scale better than hand-crafted ones.
+
+**Safety and the operating threshold.** For the robot, handing over the wrong instrument is worse than an `ERROR` that a human resolves. The live YOLO demo therefore treats detections below 0.5 confidence as *uncertain* and goes to `ERROR`, and the state machine verifies each delivery. With the measured precision (0.73–0.78 on the noisy sticker test, ≥ 0.96 without stickers), a higher threshold chosen on the precision–confidence curve would be advisable before clinical-like use.
 
 **Limitations.** The dataset is small (one camera, one table, a few sessions recorded in one afternoon), so the results show trends rather than definitive performance; with only a few sessions, the test images come from the same day and setup as the training ones. Labels were produced semi-automatically and reviewed by one person. The no-sticker set is small. Finally, the 2D boxes give the position but not the grasp orientation that the UR3 needs.
 
 # Conclusions and future work
 
-A complete perception pipeline was built and tested on real data: a fast rule-based detector, an automatic labelling method that turns it into a teacher, a leakage-aware dataset, and two families of learned models whose training decisions were justified and compared on the same held-out data. {{CONCLUSION_RESULT}}
+A complete perception pipeline was built and tested on real data: a fast rule-based detector, an automatic labelling method that turns it into a teacher, a leakage-aware dataset, and two families of learned models whose training decisions were justified and compared on the same held-out data. On real data, the learned models matched the rule-based detector when stickers were present and clearly outperformed it without them (YOLO mAP@0.5 0.99 vs rule-based F1 0.45), removing the need for stickers and manual colour tuning. The experiments also showed that the main limitation is label quality for thin instruments rather than model capacity, and that an augmentation must match the label format to be beneficial.
 
 Next steps: (1) record more sessions (different days, lighting and backgrounds) to strengthen the evaluation; (2) use oriented bounding boxes (YOLO-OBB) or segmentation to obtain the grasp angle; (3) calibrate the camera to the UR3 with a homography on the table plane and close the loop with the robot; (4) add the hand-state model (MediaPipe landmarks and an MLP) planned in the architecture for adaptive delivery.
 
