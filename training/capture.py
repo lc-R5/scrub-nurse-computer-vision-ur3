@@ -14,6 +14,8 @@ Keys:
     space  save the current frame
     a      auto-save on/off: saves whenever the scene has been still for ~0.5 s and has
            changed since the last save (rearrange pieces, take your hands out, wait)
+    t      show/hide the colour tuning panel (same as phase 1)
+    w      save the colour values to config/hsv_ranges.json
     q      quit
 The "diff threshold" slider sets how different from the background a pixel must be to
 count as an object: raise it if shadows/noise appear, lower it if thin parts are missed.
@@ -26,7 +28,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from perception.color_markers import load_ranges, open_camera
+from perception.color_markers import CONFIG_PATH, Tuner, load_ranges, open_camera
 from training.autolabel import DIFF_THRESHOLD, draw_boxes, propose, write_annotation
 
 RAW_DIR = Path("data/raw")
@@ -65,12 +67,14 @@ def main() -> None:
 
     cv2.namedWindow("Capture")
     cv2.createTrackbar("diff threshold", "Capture", DIFF_THRESHOLD, 100, lambda _: None)
-    auto, still, prev_gray, last_saved = False, 0, None, None
+    auto, still, prev_gray, last_saved, tuner = False, 0, None, None, None
     try:
         while True:
             ok, frame = cap.read()
             if not ok:
                 break
+            if tuner:
+                tuner.update()
             gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY).astype(np.float32)
             moving = prev_gray is not None and np.abs(gray - prev_gray).mean() > MOTION_LIMIT
             still = 0 if moving else still + 1
@@ -86,6 +90,8 @@ def main() -> None:
                       + ("" if background is not None else "press b with EMPTY table"))
             cv2.rectangle(view, (0, 0), (view.shape[1], 26), (0, 0, 0), -1)
             cv2.putText(view, status, (8, 18), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1)
+            cv2.putText(view, "b=background  space=save  a=auto  t=colours  w=save colours  q=quit",
+                        (8, view.shape[0] - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (255, 255, 255), 1)
             cv2.imshow("Capture", view)
             if mask is not None:
                 cv2.imshow("Foreground", mask)
@@ -101,6 +107,16 @@ def main() -> None:
                 print("Background saved")
             elif key == ord("a"):
                 auto = not auto
+            elif key == ord("t"):
+                if tuner:
+                    tuner.close()
+                    tuner = None
+                else:
+                    tuner = Tuner(ranges)
+            elif key == ord("w"):
+                CONFIG_PATH.parent.mkdir(exist_ok=True)
+                CONFIG_PATH.write_text(json.dumps(ranges, indent=2))
+                print(f"Colour values saved to {CONFIG_PATH}")
             elif (key == ord(" ") or auto_ok) and background is not None:
                 count += 1
                 stem = session / f"{count:04d}"
