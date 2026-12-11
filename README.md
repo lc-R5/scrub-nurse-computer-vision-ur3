@@ -1,9 +1,12 @@
 # Surgical Instrument Detection — AI part of a UR3 Robotic Scrub Nurse
 
-Recognise and locate three surgical instruments (pliers, scissors, forceps) in a camera
-image, comparing three approaches on the same real data:
+Recognise and locate surgical instruments (pliers, scissors, forceps, and since December 2026 a
+fourth class, `hemostat`: small scissor-handled clamps) in a camera image, comparing three
+approaches on the same real data. The results below were obtained with the first three classes;
+the data for `hemostat` is still being collected.
 
-1. **Colour rules** (no learning): a coloured sticker on each instrument.
+1. **Colour rules** (no learning): a coloured sticker on each instrument (blue = pliers,
+   green = scissors, red = forceps, white = hemostat).
 2. **Classical machine learning**: HOG features + k-NN / SVM / random forest / logistic regression.
 3. **Deep learning**: YOLO11n, fine-tuned with transfer learning.
 
@@ -72,6 +75,12 @@ python -m evaluation.learning_curve                           # does more data h
 # Live YOLO demo (works without stickers)
 python -m models.yolo_detector --camera 2 --weights runs/yolo/E3/weights/best.pt
 ```
+
+## Roadmap
+
+- [ ] Collect and label the data for the fourth class, `hemostat`, and retrain E1-E3.
+- [ ] Re-run the evaluation and update the results table with four classes.
+- [ ] Add a short demo GIF of the live YOLO detector.
 
 ## Main AI decisions
 
