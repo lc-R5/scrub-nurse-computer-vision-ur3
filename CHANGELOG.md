@@ -10,3 +10,4 @@
 
 - Colour-rule detector, HOG + classical ML baselines and fine-tuned YOLO11n (E1-E3).
 - TAIA report, Universitat de Girona.
+- Documented the project history and roadmap through pull requests.
