@@ -1,4 +1,4 @@
-"""Phase 1: detect coloured stickers (red, green, blue) with OpenCV.
+"""Phase 1: detect coloured stickers (red, green, blue, white) with OpenCV.
 
 Pipeline per frame:
     blur -> BGR to HSV -> colour threshold -> morphology -> contours
@@ -11,7 +11,7 @@ Usage (from the repository root):
     python -m colour_detector.color_markers --image a.jpg   # a single image
 
 Keys in live mode:
-    1/2/3  request pliers / scissors / forceps (shows FOUND or MISSING, auto-saves)
+    1/2/3/4  request pliers / scissors / forceps / hemostat (shows FOUND or MISSING, auto-saves)
     s  save a snapshot (raw, annotated, masks, JSON) to results/phase1/
     t  show/hide the colour tuning panel (open by default)
     w  save the tuned values to config/hsv_ranges.json (loaded on next start)
@@ -32,22 +32,26 @@ from models.yolo_detector import Detection
 CONFIG_PATH = Path("config/hsv_ranges.json")
 RESULTS_DIR = Path("results/phase1")
 
-# Per colour: [H_min, H_max, S_min, V_min] on the OpenCV scale (H 0-179, S and V 0-255).
+# Per colour: [H_min, H_max, S_min, V_min, S_max] on the OpenCV scale (H 0-179, S and V 0-255).
 # If H_min > H_max the hue range wraps around 0 (needed for red).
 # Low V_min accepts pieces in shadow; low S_min accepts washed-out pieces under strong light.
+# S_max is 255 for coloured stickers; white has no hue, so it is "any hue, low S, high V":
+# lower S_max / raise V_min if metal glints are detected as white, and the opposite if the
+# white sticker is missed.
 DEFAULT_RANGES = {
-    "red": [165, 12, 80, 40],
-    "green": [35, 90, 50, 35],
-    "blue": [90, 135, 70, 35],
+    "red": [165, 12, 80, 40, 255],
+    "green": [35, 90, 50, 35, 255],
+    "blue": [90, 135, 70, 35, 255],
+    "white": [0, 179, 0, 170, 60],
 }
 HOLD_FRAMES = 15  # keep a marker this many frames after it disappears (~0.5 s at 30 fps)
 CONFIRM_FRAMES = 3  # frames a new marker must be seen before it is shown
 SMOOTHING = 0.4  # weight of the newest centre in the moving average (1 = no smoothing)
 # Which instrument carries each sticker, and the key that requests it.
-INSTRUMENTS = {"blue": "pliers", "green": "scissors", "red": "forceps"}
-REQUEST_KEYS = {ord("1"): "pliers", ord("2"): "scissors", ord("3"): "forceps"}
+INSTRUMENTS = {"blue": "pliers", "green": "scissors", "red": "forceps", "white": "hemostat"}
+REQUEST_KEYS = {ord("1"): "pliers", ord("2"): "scissors", ord("3"): "forceps", ord("4"): "hemostat"}
 BANNER_SECONDS = 3.0
-DRAW_BGR = {"red": (0, 0, 255), "green": (0, 200, 0), "blue": (255, 80, 0)}
+DRAW_BGR = {"red": (0, 0, 255), "green": (0, 200, 0), "blue": (255, 80, 0), "white": (255, 255, 255)}
 MIN_AREA = 150  # pixels; smaller blobs are treated as noise
 KERNEL = np.ones((5, 5), np.uint8)
 
@@ -61,17 +65,20 @@ class Marker:
 
 
 def load_ranges() -> dict[str, list[int]]:
+    ranges = {k: list(v) for k, v in DEFAULT_RANGES.items()}
     if CONFIG_PATH.exists():
-        return {**DEFAULT_RANGES, **json.loads(CONFIG_PATH.read_text())}
-    return {k: list(v) for k, v in DEFAULT_RANGES.items()}
+        ranges.update(json.loads(CONFIG_PATH.read_text()))
+    # files saved before the white sticker existed have 4 values per colour: add S_max
+    return {k: list(v) + [255] * (5 - len(v)) for k, v in ranges.items()}
 
 
-def color_mask(hsv: np.ndarray, h_min: int, h_max: int, s_min: int, v_min: int) -> np.ndarray:
+def color_mask(hsv: np.ndarray, h_min: int, h_max: int, s_min: int, v_min: int,
+               s_max: int = 255) -> np.ndarray:
     if h_min <= h_max:
-        mask = cv2.inRange(hsv, (h_min, s_min, v_min), (h_max, 255, 255))
+        mask = cv2.inRange(hsv, (h_min, s_min, v_min), (h_max, s_max, 255))
     else:  # hue wraps around 0
-        mask = cv2.inRange(hsv, (h_min, s_min, v_min), (179, 255, 255))
-        mask |= cv2.inRange(hsv, (0, s_min, v_min), (h_max, 255, 255))
+        mask = cv2.inRange(hsv, (h_min, s_min, v_min), (179, s_max, 255))
+        mask |= cv2.inRange(hsv, (0, s_min, v_min), (h_max, s_max, 255))
     mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, KERNEL)  # remove speckles
     return cv2.morphologyEx(mask, cv2.MORPH_CLOSE, KERNEL)  # fill small holes
 
@@ -180,7 +187,7 @@ def annotate(frame: np.ndarray, markers: dict, latency_ms: float,
         cv2.rectangle(out, (0, h - 34), (out.shape[1], h), bgr, -1)
         cv2.putText(out, text, (8, h - 11), cv2.FONT_HERSHEY_SIMPLEX, 0.65, (255, 255, 255), 2)
     else:
-        cv2.putText(out, "1=pliers 2=scissors 3=forceps  s=save  q=quit", (8, out.shape[0] - 10),
+        cv2.putText(out, "1=pliers 2=scissors 3=forceps 4=hemostat  s=save  q=quit", (8, out.shape[0] - 10),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.45, (255, 255, 255), 1)
     return out
 
@@ -213,7 +220,7 @@ class Tuner:
     shows each colour's hue band and its current values.
     """
     WIN = "Colour tuning"
-    FIELDS = [("H min", 179), ("H max", 179), ("S min", 255), ("V min", 255)]
+    FIELDS = [("H min", 179), ("H max", 179), ("S min", 255), ("V min", 255), ("S max", 255)]
 
     def __init__(self, ranges):
         self.ranges = ranges
@@ -238,7 +245,7 @@ class Tuner:
         row_h, width = 34, 540
         img = np.full((row_h * len(self.ranges), width, 3), 30, np.uint8)
         hues = np.arange(180, dtype=np.uint8)
-        for i, (color, (h_lo, h_hi, s_lo, v_lo)) in enumerate(self.ranges.items()):
+        for i, (color, (h_lo, h_hi, s_lo, v_lo, s_hi)) in enumerate(self.ranges.items()):
             inside = (hues >= h_lo) & (hues <= h_hi) if h_lo <= h_hi else (hues >= h_lo) | (hues <= h_hi)
             hsv = np.stack([hues, np.full(180, 255, np.uint8),
                             np.where(inside, 255, 60).astype(np.uint8)], axis=-1)
@@ -246,7 +253,7 @@ class Tuner:
             y = i * row_h
             img[y + 6:y + row_h - 6, 10:190] = cv2.resize(strip, (180, row_h - 12),
                                                           interpolation=cv2.INTER_NEAREST)
-            cv2.putText(img, f"{color:5s} H {h_lo}-{h_hi}  S>={s_lo}  V>={v_lo}", (200, y + 22),
+            cv2.putText(img, f"{color:5s} H {h_lo}-{h_hi}  S {s_lo}-{s_hi}  V>={v_lo}", (200, y + 22),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.5, DRAW_BGR[color], 1)
         return img
 

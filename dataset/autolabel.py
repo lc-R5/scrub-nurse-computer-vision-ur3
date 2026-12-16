@@ -17,8 +17,10 @@ import numpy as np
 
 from colour_detector.color_markers import INSTRUMENTS, detect
 
-CLASSES = ["pliers", "scissors", "forceps"]
-CLASS_BGR = [(255, 80, 0), (0, 200, 0), (0, 0, 255)]  # pliers=blue, scissors=green, forceps=red
+CLASSES = ["pliers", "scissors", "forceps", "hemostat"]  # append only: label files store the index
+# Box colours: pliers=blue, scissors=green, forceps=red, hemostat=yellow (its sticker is white,
+# but "unknown" boxes are already white).
+CLASS_BGR = [(255, 80, 0), (0, 200, 0), (0, 0, 255), (0, 220, 255)]
 UNKNOWN = -1
 DIFF_THRESHOLD = 28  # colour difference that counts as "something on the table"
 MIN_OBJECT_AREA = 800  # pixels; smaller foreground blobs are noise

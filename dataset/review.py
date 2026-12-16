@@ -11,13 +11,13 @@ Mouse:
     left drag      draw a new box with the current class
     right click    delete the box under the cursor
 Keys:
-    1 / 2 / 3      pliers / scissors / forceps: renames the box under the cursor,
+    1 / 2 / 3 / 4  pliers / scissors / forceps / hemostat: renames the box under the cursor,
                    or sets the class for new boxes if the cursor is not on a box
     space / enter  accept and go to the next image
     p              previous image
     x              reject the image (moved to <session>/rejected/)
     q              save and quit
-White boxes are "unknown" (no-sticker sessions, or touching objects): name them with 1/2/3.
+White boxes are "unknown" (no-sticker sessions, or touching objects): name them with 1/2/3/4.
 """
 import argparse
 from pathlib import Path
@@ -114,7 +114,7 @@ def main() -> None:
             cv2.putText(view, bar, (8, 18), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1)
             cv2.imshow(WIN, view)
             key = cv2.waitKey(20) & 0xFF
-            if key in (ord("1"), ord("2"), ord("3")):
+            if key in (ord("1"), ord("2"), ord("3"), ord("4")):
                 cls = key - ord("1")
                 j = st.box_at(*st.mouse)
                 if j is not None:
