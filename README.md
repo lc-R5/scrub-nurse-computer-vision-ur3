@@ -10,8 +10,9 @@ the data for `hemostat` is still being collected.
 2. **Classical machine learning**: HOG features + k-NN / SVM / random forest / logistic regression.
 3. **Deep learning**: YOLO11n, fine-tuned with transfer learning.
 
-> **Scope:** this repository is only the **AI / computer-vision part** of the project.
-> Robot control, camera-to-robot calibration and hand detection are not included.
+> **Scope:** this repository is the **AI / computer-vision part** of the project, plus a small
+> ROS 2 node that connects it to the robot program. Robot motion, camera-to-robot calibration
+> and hand detection are not included.
 
 Report: [`docs/report/report.pdf`](docs/report/report.pdf) — TAIA, Universitat de Girona.
 
@@ -34,6 +35,7 @@ Without stickers only the learned models still work: they recognise the instrume
 | `colour_detector/` | **Approach 1.** HSV colour rules, temporal filter, tuning sliders, live demo |
 | `dataset/` | Building the dataset: `capture` (camera sessions), `autolabel` (colour rules + background subtraction label the images), `review` (human correction), `make_dataset` (split without leakage) |
 | `models/` | **Approaches 2 and 3.** `train_classic` (HOG + classical ML), `train_yolo` (experiments E1, E2, E3), `yolo_detector` (live YOLO demo) |
+| `integration/` | `vision_tool_node`: OpenCV check between an instrument request and the UR3e |
 | `evaluation/` | `evaluate` (metrics, model selection on validation), `eval_rule_based`, `compare_all`, `select_threshold`, `learning_curve` |
 | `docs/` | Report (`docs/report/`) and figure scripts |
 | `config/` | Tuned colour thresholds (`hsv_ranges.json`) |
@@ -52,7 +54,7 @@ pip install -r requirements.txt
 Use your camera number in `--camera` (on Linux, a stable path from `ls /dev/v4l/by-id/` also works).
 
 ```bash
-# Approach 1: colour rules (live). Keys: 1/2/3 request an instrument, t sliders, s save, q quit
+# Approach 1: colour rules (live). Keys: 1/2/3/4 request an instrument, t sliders, s save, q quit
 python -m colour_detector.color_markers --camera 2
 
 # Dataset
@@ -74,6 +76,21 @@ python -m evaluation.learning_curve                           # does more data h
 
 # Live YOLO demo (works without stickers)
 python -m models.yolo_detector --camera 2 --weights runs/yolo/E3/weights/best.pt
+```
+
+## Robot integration (ROS 2)
+
+`integration/vision_tool_node.py` sends a tool number (1 pliers, 2 scissors, 3 forceps,
+4 hemostat) to `/ur3e/tool_request` only if the colour detector has seen that sticker in the
+last 10 frames and the robot reports `READY` on `/ur3e/status`. Those topics belong to the
+`ros2_tool_bridge.py` script of the robot project, which is not part of this repository.
+The robot picks from fixed positions: the camera confirms that the instrument is visible,
+not that it is in its place.
+
+```bash
+python -m integration.vision_tool_node --camera 2 --dry-run   # camera only, no robot
+source /opt/ros/humble/setup.bash
+python -m integration.vision_tool_node --camera 2             # with the bridge running
 ```
 
 ## Roadmap
