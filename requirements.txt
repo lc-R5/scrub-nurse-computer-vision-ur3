@@ -3,3 +3,5 @@ opencv-python
 ultralytics
 scikit-learn
 matplotlib
+pytest        # python -m pytest tests -q
+# onnxruntime  # optional: only if OpenCV DNN cannot read the .onnx weights
