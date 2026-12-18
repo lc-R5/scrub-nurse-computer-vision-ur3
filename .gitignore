@@ -3,10 +3,10 @@ __pycache__/
 .venv/
 .env
 
-# Data and models (too large for git)
-data/
-datasets/
-runs/
+# Data and models (too large for git); anchored so tests/data/ (8 lab photos) is kept
+/data/
+/datasets/
+/runs/
 *.pt
 *.onnx
 
@@ -15,10 +15,16 @@ runs/
 .idea/
 
 # Test outputs
-results/
+/results/
+.pytest_cache/
 
-# Dataset
-data/
+# Hand demo: own environment, downloaded data and MediaPipe model
+.venv-hand/
+hand_pose/data/
+hand_pose/model/hand_landmarker.task
+config/hsv_ranges.backup.json
+yolo11n.pt
+
 
 # Documentation
 TAIA_report_lluis_collell.pdf

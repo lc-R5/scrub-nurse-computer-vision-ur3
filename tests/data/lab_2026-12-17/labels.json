@@ -1,0 +1,85 @@
+{
+  "source": "Screenshots of the lab camera window (Snap - pos1), 2026-12-17 16:24-16:34, lab lighting. Cropped to the camera frame (1280x951; the bottom 9 rows of the 1280x960 frame were cut by the screenshot). JPEG q95.",
+  "images": {
+    "single_forceps_red.jpg": {
+      "present": [
+        "forceps"
+      ],
+      "absent": [
+        "scissors",
+        "hemostat",
+        "pliers"
+      ]
+    },
+    "single_scissors_green.jpg": {
+      "present": [
+        "scissors"
+      ],
+      "absent": [
+        "forceps",
+        "hemostat",
+        "pliers"
+      ]
+    },
+    "single_hemostat_blue.jpg": {
+      "present": [
+        "hemostat"
+      ],
+      "absent": [
+        "forceps",
+        "scissors",
+        "pliers"
+      ]
+    },
+    "single_pliers_white.jpg": {
+      "present": [
+        "pliers"
+      ],
+      "absent": [
+        "forceps",
+        "scissors",
+        "hemostat"
+      ]
+    },
+    "tray_missing_red.jpg": {
+      "present": [
+        "scissors",
+        "hemostat",
+        "pliers"
+      ],
+      "absent": [
+        "forceps"
+      ]
+    },
+    "tray_missing_green.jpg": {
+      "present": [
+        "forceps",
+        "hemostat",
+        "pliers"
+      ],
+      "absent": [
+        "scissors"
+      ]
+    },
+    "tray_missing_blue.jpg": {
+      "present": [
+        "forceps",
+        "scissors",
+        "pliers"
+      ],
+      "absent": [
+        "hemostat"
+      ]
+    },
+    "tray_missing_white.jpg": {
+      "present": [
+        "forceps",
+        "scissors",
+        "hemostat"
+      ],
+      "absent": [
+        "pliers"
+      ]
+    }
+  }
+}

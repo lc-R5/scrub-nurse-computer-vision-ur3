@@ -2,7 +2,12 @@
 
 Pipeline per frame:
     blur -> BGR to HSV -> colour threshold -> morphology -> contours
-    -> keep the largest blob per colour -> centroid (image moments)
+    -> keep the best CROSS-shaped blob per colour (presence/colour.py) -> centroid
+
+Since 17 December 2026 the markers are coloured crosses on round disks (red = forceps,
+green = scissors, blue = hemostat, white = pliers). The shape and disk tests of
+presence/colour.py replace the old "largest blob" rule, which reported the hemostat as
+present when it was absent (grey plastic, pale table and aluminium match blue/white).
 
 Usage (from the repository root):
     python -m colour_detector.color_markers                 # live camera 0
@@ -28,6 +33,7 @@ import cv2
 import numpy as np
 
 from models.yolo_detector import Detection
+from presence import colour as _presence
 
 CONFIG_PATH = Path("config/hsv_ranges.json")
 RESULTS_DIR = Path("results/phase1")
@@ -35,20 +41,15 @@ RESULTS_DIR = Path("results/phase1")
 # Per colour: [H_min, H_max, S_min, V_min, S_max] on the OpenCV scale (H 0-179, S and V 0-255).
 # If H_min > H_max the hue range wraps around 0 (needed for red).
 # Low V_min accepts pieces in shadow; low S_min accepts washed-out pieces under strong light.
-# S_max is 255 for coloured stickers; white has no hue, so it is "any hue, low S, high V":
-# lower S_max / raise V_min if metal glints are detected as white, and the opposite if the
-# white sticker is missed.
-DEFAULT_RANGES = {
-    "red": [165, 12, 80, 40, 255],
-    "green": [35, 90, 50, 35, 255],
-    "blue": [90, 135, 70, 35, 255],
-    "white": [0, 179, 0, 170, 60],
-}
+# S_max is 255 for coloured stickers; white has no hue, so it is "any hue, low S, high V".
+# Values measured on the lab photos of 2026-12-17: see presence/colour.py and
+# docs/vision_presence.md. Re-measure on the day with `python -m presence.calibrate`.
+DEFAULT_RANGES = {k: list(v) for k, v in _presence.DEFAULT_RANGES.items()}
 HOLD_FRAMES = 15  # keep a marker this many frames after it disappears (~0.5 s at 30 fps)
 CONFIRM_FRAMES = 3  # frames a new marker must be seen before it is shown
 SMOOTHING = 0.4  # weight of the newest centre in the moving average (1 = no smoothing)
 # Which instrument carries each sticker, and the key that requests it.
-INSTRUMENTS = {"blue": "pliers", "green": "scissors", "red": "forceps", "white": "hemostat"}
+INSTRUMENTS = {"red": "forceps", "green": "scissors", "blue": "hemostat", "white": "pliers"}
 REQUEST_KEYS = {ord("1"): "pliers", ord("2"): "scissors", ord("3"): "forceps", ord("4"): "hemostat"}
 BANNER_SECONDS = 3.0
 DRAW_BGR = {"red": (0, 0, 255), "green": (0, 200, 0), "blue": (255, 80, 0), "white": (255, 255, 255)}
@@ -84,22 +85,17 @@ def color_mask(hsv: np.ndarray, h_min: int, h_max: int, s_min: int, v_min: int,
 
 
 def detect(frame: np.ndarray, ranges: dict[str, list[int]], min_area: float = MIN_AREA):
-    """Return ({colour: Marker or None}, {colour: mask})."""
-    hsv = cv2.cvtColor(cv2.GaussianBlur(frame, (5, 5), 0), cv2.COLOR_BGR2HSV)
-    markers, masks = {}, {}
-    for color, rng in ranges.items():
-        mask = color_mask(hsv, *rng)
-        masks[color] = mask
-        contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-        contours = [c for c in contours if cv2.contourArea(c) >= min_area]
-        if not contours:
-            markers[color] = None  # missing piece
-            continue
-        c = max(contours, key=cv2.contourArea)
-        m = cv2.moments(c)
-        center = (int(m["m10"] / m["m00"]), int(m["m01"] / m["m00"]))
-        bbox = tuple(int(v) for v in cv2.boundingRect(c))
-        markers[color] = Marker(color, center, float(cv2.contourArea(c)), bbox)
+    """Return ({colour: Marker or None}, {colour: mask}).
+
+    A colour's marker is its best cross-shaped blob on a disk (score >= 0.5), not simply
+    its largest blob: see presence/colour.py.
+    """
+    found, masks = _presence.find_markers(frame, ranges)
+    markers = {}
+    for color, cands in found.items():
+        good = [mk for mk in cands if mk.score >= _presence.SCORE_MIN and mk.area >= min_area]
+        mk = good[0] if good else None
+        markers[color] = Marker(color, mk.center, mk.area, mk.bbox) if mk else None
     return markers, masks
 
 

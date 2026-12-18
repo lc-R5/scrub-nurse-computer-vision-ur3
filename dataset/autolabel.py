@@ -16,10 +16,11 @@ import cv2
 import numpy as np
 
 from colour_detector.color_markers import INSTRUMENTS, detect
+from presence import colour as _presence
 
 CLASSES = ["pliers", "scissors", "forceps", "hemostat"]  # append only: label files store the index
-# Box colours: pliers=blue, scissors=green, forceps=red, hemostat=yellow (its sticker is white,
-# but "unknown" boxes are already white).
+# Box colours: pliers=blue, scissors=green, forceps=red, hemostat=yellow ("unknown" boxes are
+# white). These are label colours, not sticker colours (stickers: colour_detector INSTRUMENTS).
 CLASS_BGR = [(255, 80, 0), (0, 200, 0), (0, 0, 255), (0, 220, 255)]
 UNKNOWN = -1
 DIFF_THRESHOLD = 28  # colour difference that counts as "something on the table"
@@ -29,8 +30,17 @@ STICKER_AREA = (60, 3000)  # pixels; a hand or a large red object is bigger than
 STICKER_SOLIDITY = 0.8  # area / convex hull area; stickers are compact squares or circles
 
 
-def sticker_centres(masks: dict) -> list[tuple[str, tuple[int, int]]]:
-    """All sticker-like blobs per colour (sticker-sized and compact), as (colour, centre)."""
+def sticker_centres(masks: dict, frame: np.ndarray | None = None, ranges: dict | None = None
+                    ) -> list[tuple[str, tuple[int, int]]]:
+    """All sticker-like blobs per colour, as (colour, centre).
+
+    With `frame` and `ranges` (new markers, December 2026): the cross-on-a-disk test of
+    presence/colour.py. Without them (old small square stickers): sticker-sized compact blobs
+    of the masks. The old rule rejects the new crosses (too big, solidity ~0.7 < 0.8).
+    """
+    if frame is not None and ranges is not None:
+        found, _ = _presence.find_markers(frame, ranges)
+        return [(c, mk.center) for c, cands in found.items() for mk in cands if mk.score >= _presence.SCORE_MIN]
     found = []
     for color, mask in masks.items():
         contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
@@ -66,7 +76,7 @@ def propose(frame, background, ranges, stickers: bool = True, threshold: int = D
     if stickers:
         _, masks = detect(frame, ranges)
         seen = {}
-        for color, (cx, cy) in sticker_centres(masks):
+        for color, (cx, cy) in sticker_centres(masks, frame, ranges):
             name = INSTRUMENTS[color]
             comp = labels[cy, cx]
             if comp == 0 or stats[comp, cv2.CC_STAT_AREA] < MIN_OBJECT_AREA:
