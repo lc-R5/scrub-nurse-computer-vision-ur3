@@ -1,0 +1,132 @@
+UR3e PROJECT FINAL — Ubuntu 22.04 / ROS 2 Humble / PolyScope (ADAPTED desat amb 5.12.1)
+Plantilla docent NO validada físicament.
+
+1. ESTRUCTURA I RUTES
+Descomprimeix aquest ZIP a la carpeta d'usuari (Home) d'Ubuntu:
+    cd ~
+    unzip /ruta/al/UR3e_PROJECT_ROI_OPTIONAL_IP56_ADAPTED.zip
+El resultat és ~/UR3e_PROJECT/ amb tres carpetes:
+    ubuntu/                              interfície + bridge + servidor TCP
+    robot/                               programes URP + scripts URScript
+    scrub-nurse-computer-vision-ur3-main/ detector + models + configuració
+No cal modificar PYTHONPATH ni afegir un adaptador extern.
+La carpeta scrub ocupa el mateix nivell que ubuntu/ i robot/.
+No executis la visió des d'ubuntu/: el detector de color llegeix
+config/hsv_ranges.json relatiu a la carpeta scrub.
+Els pesos YOLO s'esperen a runs/yolo/E3/weights/best.pt dins scrub, si no
+especificas un altre fitxer amb --weights. El ZIP no conté pesos entrenats.
+
+2. PREPARACIÓ (una vegada)
+Amb ROS 2 Humble instal·lat, comprova Python 3.10 i rclpy:
+    source /opt/ros/humble/setup.bash
+    python3 -c "import rclpy; print('ROS OK')"
+Si no tens dependències de visió instal·lades en un entorn compatible:
+    cd ~/UR3e_PROJECT/scrub-nurse-computer-vision-ur3-main
+    python3 -m venv --system-site-packages .venv
+    source .venv/bin/activate
+    python -m pip install -r requirements.txt
+    python -c "import cv2, rclpy; print('Visió i ROS OK')"
+Si ja tens un entorn compatible amb ROS i les dependències de visió,
+pots usar aquell entorn en comptes de crear .venv.
+Si falta tkinter al selector, instal·la python3-tk amb apt.
+Activa .venv només a la terminal del detector quan sigui necessari.
+
+3. PROVA SENSE CÀMERA NI ROBOT (una terminal)
+    cd ~/UR3e_PROJECT/ubuntu
+    python3 vision_tool_selector.py --demo
+
+4. PROVA AMB CÀMERA SENSE ROBOT (dues terminals)
+Terminal A:
+    source /opt/ros/humble/setup.bash
+    cd ~/UR3e_PROJECT/scrub-nurse-computer-vision-ur3-main
+    source .venv/bin/activate  # si has creat aquest entorn
+    python3 -m integration.vision_tool_node --camera 2 --detector color --ros-preview
+Terminal B:
+    source /opt/ros/humble/setup.bash
+    cd ~/UR3e_PROJECT/ubuntu
+    python3 vision_tool_selector.py --ros-preview
+Canvia --camera 2 pel dispositiu real: ls /dev/video* o
+ls /dev/v4l/by-id/. No obris la càmera amb dos programes alhora.
+La interfície simula l'intercanvi; no necessita el bridge.
+Alternativa YOLO, si disposes de pesos:
+    python3 -m integration.vision_tool_node --camera 2 --detector yolo --weights runs/yolo/E3/weights/best.pt --ros-preview
+
+5. XARXA I PROVA DE COMUNICACIÓ (sense moviments)
+Configuració que espera el codi; comprova-la amb el muntatge del laboratori:
+    Ubuntu: 192.168.56.1 /24     UR3e: 192.168.56.101 /24     TCP: 5000
+No és necessari donar una IP pròpia a la carpeta scrub ni a cada node ROS.
+Els tres programes Python s'executen al mateix ordinador i al mateix domini ROS.
+Comprova la interfície Ethernet amb ip -br addr i ping -c 3 192.168.56.101.
+No canviïs els IP si la xarxa real és una altra sense actualitzar tots els extrems:
+receive_tool.script, paràmetres bind_ip i robot_ip del bridge i Ethernet real.
+Abans de qualsevol moviment, copia els scripts al directori /programs del robot
+i vincula'ls a PolyScope. Executa primer ROS2_Communication_TEST.urp, programa
+de prova sense moviments. Inicia el bridge en una terminal:
+    source /opt/ros/humble/setup.bash
+    cd ~/UR3e_PROJECT/ubuntu
+    python3 ros2_tool_bridge.py
+Una altra terminal pot executar tool_selector.py per a aquesta prova de
+comunicació únicament. Atura'l abans d'usar vision_tool_selector.py.
+Comprova READY, BUSY, RETURN_DONE, DONE i un nou READY. No executis dos
+emissors d'ordres al robot alhora.
+
+6. MODE LABORATORI (DESPRÉS de validar i només sota supervisió)
+No hi ha autorització per moure el robot amb la plantilla tal com està.
+El programa ADAPTED adjunt substitueix el programa anterior: conserva Loop Forever,
+33 waypoints sense poses ensenyades i 10 nodes de ventosa Robotiq URCap.
+Cal tenir l'URCap Robotiq_Grippers compatible i la Installation real.
+Els fitxers Script File referencien /programs/receive_tool.script,
+/programs/return_done.script i /programs/finish_tool.script.
+Cal comprovar aquestes rutes i la càrrega a PolyScope sense iniciar moviments.
+No s'ha verificat el CRC intern amb PolyScope; si cal, actualitza el Script File
+i desa el programa des de PolyScope amb la instal·lació correcta.
+Cal configurar i validar els waypoints, TCP, càrrega, ventosa,
+recorreguts, mesures de seguretat i detecció, mantenint la Installation real.
+La safata del cirurgià ha d'estar buida a l'arrencada. Utilitza eines simulades.
+El calibratge ROI és opcional. Per defecte el detector cerca l'eina a tota
+la imatge: no comprova on es troba ni la seva orientació. Abans del mode live
+sense ROI, cal verificar independentment les posicions físiques de recollida
+i mantenir-les comprovades abans de cada petició (p. ex. amb un suport validat).
+--confirm-fixed-inventory és només una confirmació de l'operador, no un sensor.
+Si es vol comprovar també la ROI, amb la càmera a CAMERA_DETECT verificada
+i sense moviment en curs, des de la carpeta scrub:
+    python3 -m integration.vision_tool_node --camera 2 --calibrate
+Després, afegeix --roi-config config/inventory_rois.json al mode live
+en comptes de --confirm-fixed-inventory. Les ROI no són una funció de
+seguretat ni de calibratge robot-càmera.
+
+Després de validar, es necessiten TRES terminals (i PolyScope):
+T1 — bridge:
+    source /opt/ros/humble/setup.bash
+    cd ~/UR3e_PROJECT/ubuntu
+    python3 ros2_tool_bridge.py
+T2 — detector:
+    source /opt/ros/humble/setup.bash
+    cd ~/UR3e_PROJECT/scrub-nurse-computer-vision-ur3-main
+    source .venv/bin/activate  # si has creat aquest entorn
+    python3 -m integration.vision_tool_node --camera 2 --detector color --live --confirm-fixed-inventory
+T3 — selector:
+    source /opt/ros/humble/setup.bash
+    cd ~/UR3e_PROJECT/ubuntu
+    python3 vision_tool_selector.py --live --confirm-empty-start
+PolyScope: el supervisor prepara i inicia localment el programa
+Surgical_Tool_Assistant_EXCHANGE_ADAPTED.urp validat. El selector espera READY abans
+d'habilitar els botons. Si es perd comunicació, no reiniciar automàticament.
+
+7. COMUNICACIÓ I MAPA D'INSTRUMENTS
+1=forceps (vermell), 2=scissors (verd), 3=hemostat (blanc). Només IDs 1–3.
+Case 0: no hi ha instrument anterior; s'omet el retorn.
+CAMERA_EMPTY_TRAY: posició comuna abans de DEL_APPROACH; només visualització,
+no comprova automàticament si la safata és buida.
+L'entrenament i les demos històriques mantenen els seus IDs originals.
+En mode live, el selector publica a /ur3e/vision_request_v2; el detector
+respon a /ur3e/tool_detection amb request_id, tool_id i present. Només el
+selector valida i publica a /ur3e/tool_request. El bridge comunica via TCP
+amb el robot, i publica /ur3e/status. El cronòmetre segueix RETURN_DONE i DONE,
+no un temps de moviment fix. DONE/RETURN_DONE no verifiquen la presa física.
+No executis ubuntu/computer_vision.py (buit) ni el selector manual conjuntament.
+El detector legacy del ZIP scrub original no és compatible; aquí s'inclou
+la versió integrada. YOLO live requereix pesos amb les tres classes configurades (forceps, scissors, hemostat) i una
+validació real; l'avaluació històrica correspon a pliers, scissors i forceps, no a hemostat.
+El projecte és una plantilla docent, no validada amb el maquinari ni indicada
+per a ús clínic.

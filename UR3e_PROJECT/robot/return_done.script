@@ -1,0 +1,6 @@
+# Software stage acknowledgement; not physical grasp/release verification.
+if not socket_send_line("RETURN_DONE", "tools"):
+  socket_close("tools")
+  popup("RETURN_DONE not transmitted. Check cycle manually.", error=True, blocking=False)
+  halt
+end

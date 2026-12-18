@@ -1,0 +1,24 @@
+# Import as a Script FILE node, not as a standalone motion program.
+# IP is Ubuntu, NOT the UR3e.
+global tool_id = 0
+if not socket_open("192.168.56.1", 5000, "tools"):
+  popup("Cannot connect to Ubuntu", error=True, blocking=False)
+  halt
+end
+if not socket_send_line("READY", "tools"):
+  socket_close("tools")
+  halt
+end
+global tool_reply = socket_read_ascii_float(1, "tools", 120)
+if tool_reply[0] != 1:
+  socket_close("tools")
+  popup("No valid request received", error=True, blocking=False)
+  halt
+end
+if not (tool_reply[1] == 1 or tool_reply[1] == 2 or tool_reply[1] == 3):
+  socket_close("tools")
+  popup("Invalid tool ID", error=True, blocking=False)
+  halt
+end
+global tool_id = floor(tool_reply[1])
+textmsg("Tool request: ", tool_id)

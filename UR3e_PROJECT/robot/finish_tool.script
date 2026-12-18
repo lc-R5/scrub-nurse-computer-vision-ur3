@@ -1,0 +1,7 @@
+# Sequence reached DEL_RETRACT; DONE is not a verified grasp or release.
+if not socket_send_line("DONE", "tools"):
+  socket_close("tools")
+  popup("DONE not transmitted. Check cycle manually.", error=True, blocking=False)
+  halt
+end
+socket_close("tools")
