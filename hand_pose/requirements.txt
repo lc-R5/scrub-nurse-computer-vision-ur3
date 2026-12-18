@@ -1,0 +1,7 @@
+# Separate environment for the hand demo (.venv-hand): mediapipe installs opencv-contrib-python,
+# which must not replace the OpenCV 5.1 of the main .venv.
+mediapipe>=0.10.14
+numpy
+opencv-python
+scikit-learn  # training only (python -m hand_pose.train)
+matplotlib    # training figures only
